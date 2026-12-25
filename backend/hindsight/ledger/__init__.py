@@ -1,0 +1,1 @@
+"""Sealed prediction ledger."""
