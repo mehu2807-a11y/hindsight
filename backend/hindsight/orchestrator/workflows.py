@@ -205,6 +205,7 @@ class Workflow:
             self.model_gateway.stats.cache_hits,
             self.model_gateway.stats.errors,
         )
+        history_start = len(self.model_gateway.history)
         bundle = faers_bundle or {}
         labels = {k.upper(): v for k, v in (labels_by_drug or {}).items()}
         pubmed_map = {(k[0].upper(), k[1].lower()): v for k, v in (pubmed_by_pair or {}).items()}
@@ -1640,11 +1641,21 @@ class Workflow:
             else ""
         )
         role_attempts, role_failures = _summarize_role_steps(self.journal, rid)
+        model_errors_count = max(0, self.model_gateway.stats.errors - stats_start[4])
+        replay_errors: list[str] = [
+            f"{mc.model_id}: {mc.error}"
+            for mc in self.model_gateway.history[history_start:]
+            if mc.error
+        ]
+        if model_errors_count > 0 and len(replay_errors) < model_errors_count:
+            for idx in range(len(replay_errors), model_errors_count):
+                replay_errors.append(f"model_stats.error:{idx + 1}")
         final_status = "partial_result" if partial_reason else "completed"
         result_summary = {
             "run_id": rid,
             "status": final_status,
             "partial_reason": partial_reason,
+            "errors": replay_errors,
             "as_of": as_of,
             "arm": arm,
             "dossier_count": len(dossiers),

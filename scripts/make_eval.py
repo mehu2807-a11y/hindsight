@@ -454,10 +454,13 @@ def main(argv: list[str] | None = None) -> int:
         int(m.get("partial_replay_count", 0)) > 0 or str(m.get("status", "")) == "partial"
         for m in results_by_arm.values()
     )
+    any_invalid = any(not bool(m.get("arm_valid", True)) for m in results_by_arm.values())
     if is_fake_run:
         manifest_status = "fake_smoke_test"
     elif any_partial:
         manifest_status = "partial"
+    elif any_invalid:
+        manifest_status = "invalid"
     else:
         manifest_status = "complete"
 

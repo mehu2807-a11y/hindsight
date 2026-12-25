@@ -188,6 +188,11 @@ def run_evaluation(
                 pubmed_fetcher=pubmed_fetcher,
                 drug_aliases=drug_aliases,
             )
+            ms_res = res.get("model_stats", {}) or {}
+            rec_errors = list(res.get("errors") or [])
+            ms_err_cnt = int(ms_res.get("errors") or 0)
+            if ms_err_cnt > 0 and not rec_errors:
+                rec_errors = [f"model_stats.errors={ms_err_cnt}"]
             replay_records.append(
                 {
                     "run_id": str(res.get("run_id") or ""),
@@ -195,10 +200,10 @@ def run_evaluation(
                     "as_of": T,
                     "status": str(res.get("status") or "completed"),
                     "partial_reason": res.get("partial_reason"),
-                    "errors": list(res.get("errors") or []),
+                    "errors": rec_errors,
                     "wall_clock_s": time.time() - t0,
                     "dossiers": res.get("dossiers", []),
-                    "model_stats": res.get("model_stats", {}),
+                    "model_stats": ms_res,
                     "verifier_rejections": res.get("verifier_rejections", 0),
                     "served_judge_model": str(res.get("served_judge_model") or ""),
                     "role_attempts": dict(res.get("role_attempts") or {}),

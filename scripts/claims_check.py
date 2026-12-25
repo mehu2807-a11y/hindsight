@@ -67,8 +67,23 @@ def check_claims(
             f"{mpath.name}: manifest status is 'partial'; headline metrics cannot be claimed "
             "from an incomplete evaluation run"
         )
+    if manifest.get("status") == "invalid":
+        errors.append(
+            f"{mpath.name}: manifest status is 'invalid'; headline metrics cannot be claimed "
+            "from an invalid evaluation run"
+        )
     if manifest.get("status") == "placeholder":
         return errors
+    invalid_arms = sorted(
+        str(arm_name)
+        for arm_name, arm_data in (manifest.get("arms") or {}).items()
+        if isinstance(arm_data, dict) and arm_data.get("arm_valid") is False
+    )
+    if invalid_arms:
+        errors.append(
+            f"{mpath.name}: arm(s) {', '.join(invalid_arms)} have arm_valid=false; "
+            "headline metrics cannot be published"
+        )
     for doc in docs or CLAIM_DOCS:
         if not doc.exists():
             continue
