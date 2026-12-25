@@ -1,0 +1,66 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: hindsight
+          POSTGRES_USER: hindsight
+          POSTGRES_PASSWORD: hindsight
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hindsight -d hindsight"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install uv
+        run: pip install uv
+      - name: Install backend deps
+        working-directory: ./backend
+        run: uv sync --all-extras
+      - name: Install Playwright Chromium
+        working-directory: ./backend
+        run: uv run playwright install --with-deps chromium
+      - name: Install frontend deps
+        working-directory: ./web
+        run: npm ci
+      - name: Lint & import-linter
+        run: make lint
+      - name: Typecheck
+        run: make typecheck
+      - name: Backend & Playwright tests
+        working-directory: ./backend
+        run: uv run pytest -v
+      - name: Hypothesis time-lock property test (1000 examples)
+        working-directory: ./backend
+        run: >-
+          uv run python -c
+          "from hypothesis import settings as hs;
+          hs.register_profile('ci', max_examples=1000, deadline=None);
+          hs.load_profile('ci');
+          import pytest;
+          raise SystemExit(pytest.main(['-v', 'hindsight/tests/test_time_lock_property.py']))"
+      - name: Claims-check & synthetic-data guard
+        working-directory: ./backend
+        run: uv run python ../scripts/claims_check.py
+      - name: Security dependency audits
+        run: |
+          (cd backend && uv run pip-audit)
+          (cd web && npm audit --omit=dev --audit-level=high)
+      - name: Build Docker images
+        run: docker compose build

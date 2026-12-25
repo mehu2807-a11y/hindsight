@@ -1,0 +1,77 @@
+# Secrets, tokens, keys, and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+*credentials*.json
+*service-account*.json
+*.secret*
+secrets/
+
+# Python & Node toolchains / caches
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.import_linter_cache/
+node_modules/
+.next/
+web/tsconfig.tsbuildinfo
+*.bak
+
+# Local databases & runtime state (anywhere in repo tree)
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+*.duckdb*
+*.sqlite*
+
+# Raw/cached pharmacovigilance data (anywhere in repo tree)
+**/faers_raw/
+**/faers_parquet/
+**/srlc_cache/
+**/dailymed_cache/
+**/rxnorm_cache/
+**/pubmed_cache/
+**/llm_cache/
+*.zip
+*.part
+
+# Licensed UMLS / MedDRA data & derived indexes (MUST NOT be pushed to GitHub)
+# (Source code under backend/hindsight/data/umls/*.py and scripts/build_umls_index.py remains tracked.)
+umls-*/
+**/umls-*/
+**/data/umls*
+!backend/hindsight/data/umls/
+!backend/hindsight/data/umls/*.py
+*.RRF
+*.rrf
+MRCONSO*
+MRREL*
+MRSTY*
+MRDEF*
+MRSAB*
+MRDOC*
+MRRANK*
+MRCOLS*
+MRFILES*
+*umls*.sqlite*
+*meddra*
+*MedDRA*
+**/data/umls_pv*
+release.dat
+Copyright_Notice.txt
+
+# Local logs & scratch outputs
+*.log
+.DS_Store
+Thumbs.db
