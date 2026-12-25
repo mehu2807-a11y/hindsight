@@ -27,13 +27,14 @@ stage_b:
     triage: gemini-3.1-flash-lite
     label: gemini-3.1-flash-lite
     literature: gemini-3.1-flash-lite
-    skeptic: gemini-4-hydrogen
+    skeptic: gemini-3.1-flash-lite
     mechanism: gemini-3.1-flash-lite
     advocate: gemini-3.1-flash-lite
-    judge: gemini-4-hydrogen
+    judge: gemini-3.1-flash-lite
     judge_secondary: gemini-3.5-flash-lite
+    judge_comparison: gemini-4-hydrogen
     writer: gemini-3.1-flash-lite
-  stated_training_cutoff: "2026-03-31"
+  stated_training_cutoff: "2025-01-31"
   stated_training_cutoffs:
     gemini-3.1-flash-lite: "2025-01-31"
     gemini-3.5-flash-lite: "2026-03-31"

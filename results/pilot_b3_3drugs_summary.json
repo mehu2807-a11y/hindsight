@@ -1,0 +1,37 @@
+{
+  "split": "dev",
+  "arm": "B3",
+  "config_sha256": "9c39484fe511752712e7236b8ab156bcd0c2f0f586d2bfb887f7a6700bd5dd3e",
+  "served_models": [
+    "gemini-3.1-flash-lite"
+  ],
+  "judge_cutoff_date": "2025-01-31",
+  "run_ids": [
+    "eval_7cd727a7ba1c7c96d711f32a",
+    "eval_6d3e0c869448deb91251dd66",
+    "eval_0ee1c6a0324f97efb6daced8"
+  ],
+  "n_replays": 3,
+  "n_dossiers": 21,
+  "partial_replay_count": 0,
+  "judge_failed_count": 1,
+  "judge_failure_rate": 0.0476,
+  "arm_valid": false,
+  "invalid_reason": "judge_failure_rate_0.0476_exceeds_0.02",
+  "journal_steps": 135,
+  "journal_tokens_total": 59073,
+  "tokens_per_dossier": 2813.0,
+  "journal_cost_usd": 0.032701,
+  "gateway_total_cost_usd": 0.034176,
+  "cost_per_dossier_usd": 0.001627,
+  "latency_per_replay_s": 143.609,
+  "latency_p50_s": 89.9415,
+  "latency_p95_s": 307.8162,
+  "verifier_rejections": 10,
+  "verifier_rejection_rate": 0.1538,
+  "per_drug": {
+    "PARATHYROID HORMONE": "completed",
+    "PANOBINOSTAT LACTATE": "completed",
+    "DINUTUXIMAB": "completed"
+  }
+}
