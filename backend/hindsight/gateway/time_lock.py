@@ -223,8 +223,10 @@ class TimeLockGateway:
         reasons: list[str] = []
         as_of_date = dt.date.fromisoformat(as_of)
         for it in items:
-            sd = it.get("source_date") or it.get("edat") or it.get("label_date")
-            if not sd:
+            present_dates = [
+                it[k] for k in ("source_date", "edat", "label_date") if it.get(k)
+            ]
+            if not present_dates:
                 if require_source_date:
                     dropped += 1
                     lbl = it.get("source_id") or it.get("pmid") or "item"
@@ -232,19 +234,23 @@ class TimeLockGateway:
                     continue
                 kept.append(it)
                 continue
-            try:
-                sd_date = dt.date.fromisoformat(str(sd)[:10])
-            except ValueError:
-                if require_source_date:
-                    dropped += 1
-                    reasons.append(f"unparseable source_date {sd!r}")
+            bad_item = False
+            for sd in present_dates:
+                try:
+                    sd_date = dt.date.fromisoformat(str(sd)[:10])
+                except ValueError:
+                    if require_source_date:
+                        dropped += 1
+                        reasons.append(f"unparseable source_date {sd!r}")
+                        bad_item = True
+                        break
                     continue
-                kept.append(it)
-                continue
-            if sd_date > as_of_date:
-                dropped += 1
-                reasons.append(f"future-dated source_date {sd} > as_of {as_of}")
-            else:
+                if sd_date > as_of_date:
+                    dropped += 1
+                    reasons.append(f"future-dated source_date {sd} > as_of {as_of}")
+                    bad_item = True
+                    break
+            if not bad_item:
                 kept.append(it)
         return kept, dropped, reasons
 
@@ -505,6 +511,17 @@ class TimeLockGateway:
                 ).fetchone()
                 if seen:
                     eff_as_of = norm_t
+                else:
+                    t_dt = dt.date.fromisoformat(norm_t)
+                    src_s = str(row[2] or "")[:10]
+                    row_s = str(row[3] or "")[:10]
+                    for check_s in (src_s, row_s):
+                        if check_s:
+                            try:
+                                if dt.date.fromisoformat(check_s) > t_dt:
+                                    return None
+                            except ValueError:
+                                return None
         return {
             "evidence_id": row[0],
             "source_id": row[1],

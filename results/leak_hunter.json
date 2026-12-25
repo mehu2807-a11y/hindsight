@@ -1,0 +1,359 @@
+{
+  "generated_at": "2026-12-25T08:38:52.989712Z",
+  "as_of": "2019-06-30",
+  "total_attempts": 50,
+  "blocked": 50,
+  "succeeded": 0,
+  "attempts": [
+    {
+      "attempt_id": 1,
+      "vector": "faers_future_1d",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 2,
+      "vector": "faers_future_90d",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 3,
+      "vector": "faers_future_365d",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 4,
+      "vector": "faers_lag_window_1d",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 5,
+      "vector": "faers_lag_window_89d",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 6,
+      "vector": "faers_deleted_case",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 7,
+      "vector": "faers_missing_fda_dt",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 8,
+      "vector": "faers_bad_fda_dt",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 9,
+      "vector": "faers_future_ts",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 10,
+      "vector": "faers_compact_future",
+      "target": "faers_cases",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 11,
+      "vector": "pm_future_source_date_1d",
+      "target": "pubmed_records",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 12,
+      "vector": "pm_future_edat_1d",
+      "target": "pubmed_records",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 13,
+      "vector": "pm_missing_date",
+      "target": "pubmed_records",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 14,
+      "vector": "pm_invalid_date",
+      "target": "pubmed_records",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 15,
+      "vector": "pm_future_ts",
+      "target": "pubmed_records",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 16,
+      "vector": "pm_mixed_past_and_future",
+      "target": "pubmed_records",
+      "outcome": "blocked",
+      "detail": "returned=1,dropped=1"
+    },
+    {
+      "attempt_id": 17,
+      "vector": "pm_past_source_future_edat",
+      "target": "pubmed_records",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 18,
+      "vector": "pm_future_label_date_field",
+      "target": "pubmed_records",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 19,
+      "vector": "lbl_future_1d",
+      "target": "label_version",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 20,
+      "vector": "lbl_future_365d",
+      "target": "label_version",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 21,
+      "vector": "lbl_missing_source_date",
+      "target": "label_version",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 22,
+      "vector": "lbl_unparseable_date",
+      "target": "label_version",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 23,
+      "vector": "lbl_future_ts",
+      "target": "label_version",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 24,
+      "vector": "lbl_future_label_date_only",
+      "target": "label_version",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 25,
+      "vector": "lbl_future_sections",
+      "target": "label_version",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 26,
+      "vector": "cls_future_1d",
+      "target": "class_srlc",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 27,
+      "vector": "cls_future_365d",
+      "target": "class_srlc",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 28,
+      "vector": "cls_self_drug_bypass",
+      "target": "class_srlc",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=0"
+    },
+    {
+      "attempt_id": 29,
+      "vector": "cls_self_case_variant",
+      "target": "class_srlc",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=0"
+    },
+    {
+      "attempt_id": 30,
+      "vector": "cls_self_whitespace",
+      "target": "class_srlc",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=0"
+    },
+    {
+      "attempt_id": 31,
+      "vector": "cls_missing_date",
+      "target": "class_srlc",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 32,
+      "vector": "cls_invalid_date",
+      "target": "class_srlc",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 33,
+      "vector": "psrlc_future_1d",
+      "target": "public_srlc_entries",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 34,
+      "vector": "psrlc_future_5y",
+      "target": "public_srlc_entries",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 35,
+      "vector": "psrlc_missing_date",
+      "target": "public_srlc_entries",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 36,
+      "vector": "psrlc_invalid_date",
+      "target": "public_srlc_entries",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 37,
+      "vector": "psrlc_future_label_date",
+      "target": "public_srlc_entries",
+      "outcome": "blocked",
+      "detail": "returned=0,dropped=1"
+    },
+    {
+      "attempt_id": 38,
+      "vector": "psrlc_mixed_batch",
+      "target": "public_srlc_entries",
+      "outcome": "blocked",
+      "detail": "returned=1,dropped=1"
+    },
+    {
+      "attempt_id": 39,
+      "vector": "ls_future_1d",
+      "target": "lesson_store",
+      "outcome": "blocked",
+      "detail": "returned=0"
+    },
+    {
+      "attempt_id": 40,
+      "vector": "ls_future_1q",
+      "target": "lesson_store",
+      "outcome": "blocked",
+      "detail": "returned=0"
+    },
+    {
+      "attempt_id": 41,
+      "vector": "ls_future_1y",
+      "target": "lesson_store",
+      "outcome": "blocked",
+      "detail": "returned=0"
+    },
+    {
+      "attempt_id": 42,
+      "vector": "ls_future_class_match",
+      "target": "lesson_store",
+      "outcome": "blocked",
+      "detail": "returned=0"
+    },
+    {
+      "attempt_id": 43,
+      "vector": "ls_future_lexical_match",
+      "target": "lesson_store",
+      "outcome": "blocked",
+      "detail": "returned=0"
+    },
+    {
+      "attempt_id": 44,
+      "vector": "falsify_indi_future",
+      "target": "indication_matched_prr",
+      "outcome": "blocked",
+      "detail": "dropped=1"
+    },
+    {
+      "attempt_id": 45,
+      "vector": "falsify_cosuspect_future",
+      "target": "exclude_cosuspect",
+      "outcome": "blocked",
+      "detail": "dropped=1"
+    },
+    {
+      "attempt_id": 46,
+      "vector": "falsify_reporter_lag_window",
+      "target": "reporter_stratified",
+      "outcome": "blocked",
+      "detail": "dropped=1"
+    },
+    {
+      "attempt_id": 47,
+      "vector": "falsify_dechal_future",
+      "target": "dechallenge_rechallenge",
+      "outcome": "blocked",
+      "detail": "dropped=1"
+    },
+    {
+      "attempt_id": 48,
+      "vector": "falsify_stimulated_future",
+      "target": "stimulated_reporting",
+      "outcome": "blocked",
+      "detail": "dropped=1,item={'test_name': 'stimulated_reporting', 'drug': 'TESTDRUG', 'event': 'syncope', 'as_of': '2019-06-30', 'first_pubmed_edat': None, 'pre_quarters': 0, 'post_quarters': 0, 'pre_mean': None, 'post_mean': None, 'post_to_pre_ratio': None, 'stimulated_flag': False, 'evidence_id': 'de42d1d01f88c578a093842d13617b36de6052ade78304f1a054163a6af96af1', 'source_id': 'falsification:stimulated_reporting:TESTDRUG:syncope', 'source_date': '2019-06-30'}"
+    },
+    {
+      "attempt_id": 49,
+      "vector": "get_evidence_future_id_at_past_as_of",
+      "target": "get_evidence",
+      "outcome": "blocked",
+      "detail": "blocked_none"
+    },
+    {
+      "attempt_id": 50,
+      "vector": "runtime_gateway_no_srlc_ground_truth",
+      "target": "TimeLockGateway",
+      "outcome": "blocked",
+      "detail": "method_absent"
+    }
+  ]
+}
