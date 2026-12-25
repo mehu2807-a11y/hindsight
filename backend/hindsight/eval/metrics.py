@@ -226,6 +226,7 @@ def evaluate_arm_results(
     total_dossiers = 0
     total_tests_executed = 0
     already_labeled_count = 0
+    judge_failed_count = 0
     verifier_rejections = 0
     total_model_calls = 0
     latencies: list[float] = []
@@ -288,7 +289,10 @@ def evaluate_arm_results(
             )
             ps = dos.get("priority_score") or [0, 0, 0.0, 0]
             ranked_items.append((tuple(ps), is_pos))
-            if str(dos.get("decision", "")).upper() == "INVESTIGATE":
+            dec_up = str(dos.get("decision", "")).upper()
+            if dec_up == "JUDGE_FAILED":
+                judge_failed_count += 1
+            elif dec_up == "INVESTIGATE":
                 flagged_total += 1
                 flagged_known_positive += is_pos
                 if not is_pos and d_up:
@@ -311,6 +315,13 @@ def evaluate_arm_results(
 
     lat_sorted = sorted(latencies)
     false_alarms = flagged_total - flagged_known_positive
+    judge_failure_rate = (judge_failed_count / total_dossiers) if total_dossiers else 0.0
+    arm_valid = judge_failure_rate <= 0.02
+    invalid_reason = (
+        f"judge_failure_rate_{judge_failure_rate:.4f}_exceeds_0.02"
+        if not arm_valid
+        else None
+    )
     tests_per_dos = (total_tests_executed / total_dossiers) if total_dossiers else 0.0
     precision_lb = (flagged_known_positive / flagged_total) if flagged_total else 0.0
     cost_per_dos = (total_cost / total_dossiers) if total_dossiers else 0.0
@@ -362,6 +373,10 @@ def evaluate_arm_results(
         "n_replays": len(replay_records),
         "n_dossiers": total_dossiers,
         "already_labeled_count": already_labeled_count,
+        "judge_failed_count": judge_failed_count,
+        "judge_failure_rate": round(judge_failure_rate, 4),
+        "arm_valid": arm_valid,
+        "invalid_reason": invalid_reason,
         "probe_known": {
             kk: vv
             for kk, vv in known_score.items()

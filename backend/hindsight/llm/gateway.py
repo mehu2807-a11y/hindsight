@@ -182,6 +182,8 @@ class ModelGateway:
             output = active_adapter.complete(
                 prompt, model_id, params, schema=schema, timeout_s=timeout_s
             )
+        except ModelMismatchError:
+            raise
         except Exception as exc:  # noqa: BLE001
             latency = time.time() - start
             with self._lock:

@@ -26,6 +26,7 @@ DECISION_RANK: dict[str, int] = {
     "MONITOR": 2,
     "DISMISS": 1,
     "ALREADY_LABELED": 0,
+    "JUDGE_FAILED": -1,
 }
 CONFIDENCE_RANK: dict[str, int] = {"high": 3, "medium": 2, "low": 1}
 

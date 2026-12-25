@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from hindsight.agents.judge import JudgeAgent
 from hindsight.llm.adapters import FakeAdapter
+from hindsight.llm.gateway import ModelMismatchError
 from hindsight.pipeline.context import StepContext
 from hindsight.pipeline.registry import step
 from hindsight.settings import settings
@@ -41,16 +42,17 @@ class JudgeStepOutput(BaseModel):
     cache_hit: bool = False
 
 
-def _fallback_verdict(stats: dict[str, Any]) -> dict[str, Any]:
+def _fallback_verdict(stats: dict[str, Any], exc: Exception) -> dict[str, Any]:
     ic025_v = float(stats.get("ic025") or 0.0)
     a_v = int((stats.get("counts") or {}).get("a", 0))
-    dec = "INVESTIGATE" if stats.get("ic_signal") else "MONITOR"
     return {
-        "decision": dec,
-        "confidence": "medium" if stats.get("ic_signal") else "low",
+        "decision": "JUDGE_FAILED",
+        "confidence": "low",
+        "error_type": type(exc).__name__,
+        "error": str(exc)[:300],
         "reasons": [
             {
-                "reason": "Deterministic stats fallback due to judge call failure",
+                "reason": f"Judge call failed ({type(exc).__name__}); no statistical fallback used",
                 "evidence_ids": [str(stats.get("evidence_id") or "")],
             }
         ],
@@ -94,8 +96,10 @@ def _call_single(
             lc.cost_usd if lc else 0.0,
             lc.cache_hit if lc else False,
         )
-    except Exception:
-        return (_fallback_verdict(inp.stats), "", "", 0, 0.0, False)
+    except ModelMismatchError:
+        raise
+    except Exception as exc:
+        return (_fallback_verdict(inp.stats, exc), "", "", 0, 0.0, False)
 
 
 @step(name="judge", version="2")

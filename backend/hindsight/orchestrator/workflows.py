@@ -28,7 +28,7 @@ from hindsight.data.umls.loader import UmlsIndex, get_umls_index
 from hindsight.gateway.audit import time_lock_receipt
 from hindsight.gateway.time_lock import TimeLockGateway
 from hindsight.llm.adapters import FakeAdapter
-from hindsight.llm.gateway import ModelGateway
+from hindsight.llm.gateway import ModelGateway, ModelMismatchError
 from hindsight.memory.store import LessonStore
 from hindsight.orchestrator.budgets import Budget
 from hindsight.orchestrator.journal import StepJournal
@@ -838,6 +838,8 @@ class Workflow:
                             run_id=rid,
                         )
                         return StepResult(data=out.model_dump())
+                    except ModelMismatchError:
+                        raise
                     except Exception:
                         return StepResult(
                             data={
@@ -898,6 +900,8 @@ class Workflow:
                             as_of=as_of,
                         )
                         return StepResult(data=out.model_dump())
+                    except ModelMismatchError:
+                        raise
                     except Exception:
                         return StepResult(
                             data={
@@ -1021,6 +1025,8 @@ class Workflow:
                                     else False
                                 ),
                             )
+                        except ModelMismatchError:
+                            raise
                         except Exception:
                             return StepResult(data={"objections": [], "test_request": []})
 
@@ -1158,6 +1164,8 @@ class Workflow:
                                     else False
                                 ),
                             )
+                        except ModelMismatchError:
+                            raise
                         except Exception:
                             return StepResult(
                                 data={
@@ -1246,25 +1254,26 @@ class Workflow:
                                     else False
                                 ),
                             )
-                        except Exception:
-                            ic025_v = float(stm.get("ic025") or 0.0)
-                            a_v = int(stm.get("counts", {}).get("a", 0))
-                            dec = "INVESTIGATE" if stm.get("ic_signal") else "MONITOR"
+                        except ModelMismatchError:
+                            raise
+                        except Exception as exc:
                             return StepResult(
                                 data={
-                                    "decision": dec,
-                                    "confidence": "medium" if stm.get("ic_signal") else "low",
+                                    "decision": "JUDGE_FAILED",
+                                    "confidence": "low",
+                                    "error_type": type(exc).__name__,
+                                    "error": str(exc)[:300],
                                     "reasons": [
                                         {
                                             "reason": (
-                                                "Deterministic stats fallback "
-                                                "due to judge call failure"
+                                                f"Judge call failed ({type(exc).__name__}); "
+                                                "no statistical fallback used"
                                             ),
                                             "evidence_ids": [stm.get("evidence_id", "")],
                                         }
                                     ],
-                                    "ic025": ic025_v,
-                                    "a": a_v,
+                                    "ic025": float(stm.get("ic025") or 0.0),
+                                    "a": int(stm.get("counts", {}).get("a", 0)),
                                     "p_label_change_24m": 0.0,
                                     "cited_test_evidence_ids": [],
                                 }
@@ -1341,11 +1350,15 @@ class Workflow:
                                     cost_usd=sj.last_call.cost_usd if sj.last_call else 0.0,
                                     cache_hit=sj.last_call.cache_hit if sj.last_call else False,
                                 )
-                            except Exception:
+                            except ModelMismatchError:
+                                raise
+                            except Exception as exc:
                                 return StepResult(
                                     data={
-                                        "decision": "MONITOR",
+                                        "decision": "JUDGE_FAILED",
                                         "confidence": "low",
+                                        "error_type": type(exc).__name__,
+                                        "error": str(exc)[:300],
                                         "reasons": [],
                                         "ic025": float(stm.get("ic025") or 0.0),
                                         "a": int(stm.get("counts", {}).get("a", 0)),
@@ -1379,7 +1392,13 @@ class Workflow:
                             ),
                             "disagreement": disagreed,
                         }
-                        if disagreed:
+                        if p_dec == "JUDGE_FAILED" or s_dec == "JUDGE_FAILED":
+                            judge_dict["decision"] = "JUDGE_FAILED"
+                            judge_dict["confidence"] = "low"
+                            judge_dict["abstained"] = False
+                            if s_dec == "JUDGE_FAILED" and not judge_dict.get("error_type"):
+                                judge_dict["error_type"] = sec_dict.get("error_type", "unknown")
+                        elif disagreed:
                             judge_dict["decision"] = "NEEDS_HUMAN"
                             judge_dict["confidence"] = "low"
                             judge_dict["abstained"] = True
@@ -1488,6 +1507,9 @@ class Workflow:
         already_labeled_count = sum(
             1 for d in dossiers if str(d.get("decision", "")).upper() == "ALREADY_LABELED"
         )
+        judge_failed_count = sum(
+            1 for d in dossiers if str(d.get("decision", "")).upper() == "JUDGE_FAILED"
+        )
         total_tests_executed = sum(int(d.get("tests_executed_count", 0)) for d in dossiers)
         served_judge_model = (
             judge_agent.last_call.served_model
@@ -1503,6 +1525,7 @@ class Workflow:
             "arm": arm,
             "dossier_count": len(dossiers),
             "already_labeled_count": already_labeled_count,
+            "judge_failed_count": judge_failed_count,
             "total_tests_executed": total_tests_executed,
             "served_judge_model": served_judge_model,
             "lessons_written": lessons_written,
