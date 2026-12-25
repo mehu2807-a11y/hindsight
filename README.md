@@ -46,7 +46,20 @@ Installable Python library (`hindsight-pv`) for standalone gateway & disproporti
 pip install ./backend
 ```
 
-See `ARCHITECTURE.md` for the repo map, `PROTOCOL.md` for the evaluation design, `docs/EVAL_OBJECTIVE.md` for the tuning objective, `DATA.md` for verified data formats, `AUDIT_REPORT.md` for the audit report, and `EVIDENCE.md` for metric limitations.
+See `ARCHITECTURE.md` for the repo map, `PROTOCOL.md` for the evaluation design, `docs/EVAL_OBJECTIVE.md` for the tuning objective, `docs/prior_work.md` for prior work positioning, `DATA.md` for verified data formats, `AUDIT_REPORT.md` for the audit report, and `EVIDENCE.md` for metric limitations.
+
+## Prior Work (Summary)
+
+Hindsight makes its AI state what would prove it wrong before it looks, then holds it to that. We found no prior system that combines code-enforced binding predictions with a time-locked drug-safety replay; see [docs/prior_work.md](docs/prior_work.md) for full details.
+
+| Existing work | What it already does |
+|---|---|
+| [Pace University SARD 2026 (A-17)](https://csis.pace.edu/~scha/SARD2026/Abstract/a17.pdf) | Time-locked agents on FAERS, old labels, and PubMed |
+| [Kansas State-led study (`arXiv:2612.41316`)](https://arxiv.org/html/2612.41316v1) | ~20.7M FAERS reports in Parquet/DuckDB with multi-agent tools |
+| [Pre-confirmation detection (`arXiv:2612.11576`)](https://arxiv.org/pdf/2612.11576) | Trained emerging-signal detector reporting 27–33× recall |
+| [POPPER (`arXiv:2502.09858`)](https://arxiv.org/html/2502.09858) | Agents designing falsification tests with error control |
+| [EvoSCM (`arXiv:2609.01526`)](https://arxiv.org/pdf/2609.01526) | Pre-experiment agent predictions |
+| [A/B test guard (`arXiv:2612.31884`)](https://arxiv.org/html/2612.31884v1) | Locked analysis plan comparing inform vs enforce |
 
 ---
 

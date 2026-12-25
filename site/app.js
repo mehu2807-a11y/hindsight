@@ -464,6 +464,19 @@
           </div>
         </div>
         ${lbl.quote ? `<div class="panel"><h3>DailyMed verbatim quote</h3><p>${esc(lbl.quote)}</p></div>` : ""}
+        <div class="panel">
+          <h3>Binding predictions &amp; enforcement</h3>
+          <p class="fine-print">Raw verdict: <strong>${esc(d.verdict_raw || (d.judge || {}).verdict_raw || d.decision)}</strong> · Enforced verdict: <strong>${esc(d.verdict_enforced || (d.judge || {}).verdict_enforced || d.decision)}</strong>${d.override_attempt || (d.judge || {}).override_attempt ? ` · <span class="status-tag status-amber">OVERRIDE_ATTEMPT</span>` : ""}</p>
+          ${(d.commitments || []).length ? (d.commitments || []).map((ce) => {
+            const c = ce.commitment || {};
+            const tr = ce.test_result || {};
+            return `<div class="fine-print" style="margin-top:6px;padding:6px;border:1px solid var(--border);border-radius:6px;">
+              <strong>${esc(c.test_name || "test")}</strong>: if ${esc(c.field)} ${esc(c.op)} ${esc(c.value)} → cap ${esc(c.cap || "MONITOR")} · <strong>${esc(ce.status || "NOT_EVALUABLE")}</strong><br>
+              <span class="mono-inline" style="font-size:0.72rem;word-break:break-all;">locked_at=${esc(ce.locked_at || "—")} · sha256=${esc(ce.commitment_sha256 || "—")}</span><br>
+              Test: ${esc(tr.status || "—")} · observed=${esc(ce.observed ?? "null")} · ${esc(ce.reason || "")}
+            </div>`;
+          }).join("") : `<p class="fine-print">No locked pre-test commitments recorded.</p>`}
+        </div>
         <div class="two-col">
           <div class="panel">
             <h3>Skeptic objections (${sk.length})</h3>

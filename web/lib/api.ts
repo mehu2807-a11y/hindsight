@@ -51,6 +51,19 @@ export interface DossierItem {
   event: string
   as_of: string
   decision: string
+  verdict_raw?: string
+  verdict_enforced?: string
+  override_attempt?: boolean
+  enforced_cap?: string | null
+  commitments?: Array<{
+    commitment?: Record<string, unknown>
+    commitment_sha256?: string
+    locked_at?: string
+    status?: string
+    observed?: unknown
+    reason?: string
+    test_result?: Record<string, unknown> | null
+  }>
   confidence: string
   stats?: Record<string, unknown>
   quarterly_counts?: Array<{ quarter: string; a: number }>

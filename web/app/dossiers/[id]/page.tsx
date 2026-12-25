@@ -193,6 +193,65 @@ export default function DossierDetail() {
         )}
       </div>
 
+      {/* Binding Predictions & Verdict Enforcement */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">
+            Binding Predictions &amp; Verdict Enforcement
+          </h2>
+          <div className="flex flex-wrap gap-2 font-mono">
+            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+              Raw: <strong>{String(dossier.verdict_raw || judge.verdict_raw || dossier.decision)}</strong>
+            </span>
+            <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-900 border border-blue-200">
+              Enforced:{" "}
+              <strong>{String(dossier.verdict_enforced || judge.verdict_enforced || dossier.decision)}</strong>
+            </span>
+            {Boolean(dossier.override_attempt || judge.override_attempt) && (
+              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">
+                OVERRIDE_ATTEMPT (cap: {String(dossier.enforced_cap || judge.enforced_cap || "MONITOR")})
+              </span>
+            )}
+          </div>
+        </div>
+        {!dossier.commitments || dossier.commitments.length === 0 ? (
+          <p className="text-slate-600">No locked pre-test commitments recorded for this dossier.</p>
+        ) : (
+          <div className="space-y-2">
+            {dossier.commitments.map((ce, idx) => {
+              const c = (ce.commitment || {}) as Record<string, unknown>
+              const tr = (ce.test_result || {}) as Record<string, unknown>
+              const st = String(ce.status || "NOT_EVALUABLE").toUpperCase()
+              const cls =
+                st === "FAILED"
+                  ? "border-rose-300 bg-rose-50"
+                  : st === "SURVIVED"
+                    ? "border-emerald-300 bg-emerald-50"
+                    : "border-slate-200 bg-slate-50"
+              return (
+                <div key={idx} className={`border rounded-lg p-3 space-y-1 ${cls}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold">
+                      {String(c.test_name || "test")}: if {String(c.field)} {String(c.op)}{" "}
+                      {String(c.value)} → cap {String(c.cap || "MONITOR")}
+                    </span>
+                    <span className="font-mono font-bold">{st}</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-700 break-all">
+                    locked_at={String(ce.locked_at || "—")} · sha256=
+                    {String(ce.commitment_sha256 || "—")}
+                  </div>
+                  <div className="text-slate-800">
+                    Test result: <strong>{String(tr.status || "—")}</strong> · observed=
+                    <code>{JSON.stringify(ce.observed ?? null)}</code> · {String(ce.reason || "")}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
       {/* Skeptic vs Advocate side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-2">
