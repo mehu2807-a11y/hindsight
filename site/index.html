@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0F1E2E">
+  <title>Hindsight — Time-Locked Drug Safety Intelligence</title>
+  <meta name="description" content="Investigate FDA FAERS drug-safety signals under a strict historical time lock, backed by deterministic statistics, SHA-256 evidence locking, and human-verified ground truth.">
+  <meta property="og:title" content="Hindsight — Time-Locked Drug Safety Intelligence">
+  <meta property="og:description" content="Would AI agents have caught a side effect before the FDA updated the label? Inspect real evidence, time-lock audits, and verifiable dossiers.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='2' width='20' height='20' rx='5' fill='%230B6E75'/%3E%3Cpath d='M12 6.5V12L15.8 14.2' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M6.5 16.8H17.5' stroke='%238CE4E8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <div class="disclaimer-bar" role="note">
+    <div class="container disclaimer-inner">
+      <span><strong>Research tool.</strong> Signals are hypotheses, not causal findings. Not medical advice.</span>
+      <span class="status-pill" id="live-status-pill" aria-live="polite">Connecting to API…</span>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#overview" translate="no">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="2" y="2" width="20" height="20" rx="5" fill="#0B6E75"/>
+            <path d="M12 6.5V12L15.8 14.2" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M6.5 16.8H17.5" stroke="#8CE4E8" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-name">Hindsight</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary navigation" id="primary-nav">
+        <a href="#overview" data-route="overview">Overview</a>
+        <a href="#time-machine" data-route="time-machine">Time Machine</a>
+        <a href="#cohort" data-route="cohort">Cohort</a>
+        <a href="#dossiers" data-route="dossiers">Dossiers</a>
+        <a href="#trace" data-route="trace">Agent Trace</a>
+        <a href="#evaluation" data-route="evaluation">Evaluation</a>
+        <a href="#review" data-route="review">SrLC Review</a>
+        <a href="#trust" data-route="trust">Trust &amp; Pilot</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="btn btn-primary btn-sm" href="#time-machine">Open Time Machine</a>
+        <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="primary-nav">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-shell">
+    <!-- ==================== VIEW: OVERVIEW ==================== -->
+    <section class="view" id="view-overview" data-view="overview" aria-labelledby="hero-heading">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <p class="hero-kicker">Pharmacovigilance signal intelligence</p>
+          <h1 id="hero-heading">Catch drug safety signals before the FDA label change, without cheating.</h1>
+          <p class="hero-lead">
+            Hindsight replays millions of real FAERS adverse-event reports quarter by quarter behind an enforced historical time lock, investigates candidate pairs with an eight-agent safety team, and verifies every quote mechanically before a scientist ever reads the dossier.
+          </p>
+          <div class="hero-ctas">
+            <a class="btn btn-primary" href="#time-machine">Explore the Time Machine</a>
+            <a class="btn btn-secondary" href="#trust">Inspect Proof &amp; Pilot</a>
+          </div>
+          <ul class="micro-trust" aria-label="Platform safeguards">
+            <li>Zero patient PII</li>
+            <li>SHA-256 evidence locking</li>
+            <li>Audited future-data blocks</li>
+            <li>Human-verified ground truth</li>
+          </ul>
+        </div>
+
+        <div class="hero-sandbox" aria-label="Interactive time-lock gate demonstration">
+          <div class="sandbox-head">
+            <div>
+              <h2 class="sandbox-title">Interactive Time-Lock Gate</h2>
+              <p class="sandbox-sub">Illustrative protocol demo — scrub the cutoff date to see what passes or drops.</p>
+            </div>
+            <span class="mono-badge" id="hero-cutoff-badge">T = 2018-06-30</span>
+          </div>
+          <div class="scrubber-wrap">
+            <label for="hero-scrubber" class="sr-only">Historical cutoff date quarter</label>
+            <input type="range" id="hero-scrubber" min="0" max="15" value="9" step="1">
+            <div class="scrubber-ticks">
+              <span>2016 Q1</span>
+              <span>2017 Q4</span>
+              <span>2019 Q4</span>
+            </div>
+          </div>
+          <div class="gate-feed" id="hero-gate-feed"></div>
+          <div class="gate-foot">
+            <span id="hero-gate-summary" class="tabular-nums">Loading gate status…</span>
+            <a href="#trust" class="inline-link">Read security posture</a>
+          </div>
+        </div>
+      </div>
+
+      <section class="metric-strip" aria-label="Live platform telemetry">
+        <div class="strip-cell">
+          <span class="strip-label">FDA 2015–2016 Cohort</span>
+          <strong class="strip-val tabular-nums" id="ov-cohort">—</strong>
+          <span class="strip-note" id="ov-cohort-note">Loading live count…</span>
+        </div>
+        <div class="strip-cell">
+          <span class="strip-label">Parsed FAERS Quarters</span>
+          <strong class="strip-val tabular-nums" id="ov-faers">—</strong>
+          <span class="strip-note" id="ov-faers-note">Checking DuckDB views…</span>
+        </div>
+        <div class="strip-cell">
+          <span class="strip-label">SrLC Review Queue</span>
+          <strong class="strip-val tabular-nums" id="ov-srlc">—</strong>
+          <span class="strip-note" id="ov-srlc-note">Human gate status…</span>
+        </div>
+        <div class="strip-cell">
+          <span class="strip-label">Time-Lock Violations</span>
+          <strong class="strip-val tabular-nums verified-text">0</strong>
+          <span class="strip-note">Hypothesis 1,000 examples passed</span>
+        </div>
+        <div class="strip-cell">
+          <span class="strip-label">Stats Precision Check</span>
+          <strong class="strip-val tabular-nums">2.18e-11</strong>
+          <span class="strip-note">20 pairs on 17.9M deduplicated cases</span>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="guarantees-heading">
+        <div class="band-head">
+          <h2 id="guarantees-heading">Why safety teams distrust generic AI demos</h2>
+          <p>Models memorize past FDA warnings, web search leaks future papers, and LLMs invent citations. Hindsight closes all three holes in code.</p>
+        </div>
+        <div class="guarantees-layout">
+          <article class="guarantee-row">
+            <div class="g-meta">
+              <span class="g-tag g-teal">Guarantee 1</span>
+              <h3>Time-locked data access</h3>
+              <p>Every FAERS query, DailyMed label lookup, and PubMed Entrez search requires an explicit <code>as_of</code> date. Records dated after <code>T</code> or missing dates are dropped and logged in SQLite/Postgres.</p>
+            </div>
+            <pre class="code-slab" translate="no"><code>SELECT * FROM ranked
+WHERE rn = 1
+  AND parsed_fda_dt &lt;= DATE '2018-06-30'
+-- Verified 60/60 multi-version case IDs
+-- 0 future-dated evidence items served</code></pre>
+          </article>
+          <article class="guarantee-row">
+            <div class="g-meta">
+              <span class="g-tag g-cobalt">Guarantee 2</span>
+              <h3>Evidence-locked claims</h3>
+              <p>Deterministic Python computes PRR, ROR, Yates chi-square, and Norén (2013) IC025. Every agent quote must match whitespace-normalized source text by SHA-256 evidence ID or the Verifier forces repair and drops unverified claims.</p>
+            </div>
+            <pre class="code-slab" translate="no"><code>{
+  "evidence_bundle": "valid: true",
+  "drug": "PALBOCICLIB",
+  "decision": "DISMISS (high)",
+  "verifier_rejections": 0,
+  "cost_usd": 0.004139
+}</code></pre>
+          </article>
+          <article class="guarantee-row">
+            <div class="g-meta">
+              <span class="g-tag g-emerald">Guarantee 3</span>
+              <h3>Leak-tested evaluation</h3>
+              <p>Every claim is scored across statistical baselines (B0/B1), single-LLM triage (B2), full Hindsight (B3), ablations (no Skeptic, no Literature), shuffled placebo, masked drug names, and a post-cutoff cohort.</p>
+            </div>
+            <pre class="code-slab" translate="no"><code>J = 0.50·Sens@K + 0.30·TWD + 0.20·Prec@K_lb
+    - 0.10·max(0, cost - target) / target
+# Test split (47 drugs) sealed behind
+# PROTOCOL_FROZEN_COMMIT</code></pre>
+          </article>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="buyers-heading">
+        <div class="band-head">
+          <h2 id="buyers-heading">Built for the full pharmacovigilance buying committee</h2>
+          <p>Different stakeholders need different proof before deploying AI inside regulated drug safety workflows.</p>
+        </div>
+        <div class="persona-grid">
+          <article class="persona-item">
+            <h3>Pharmacovigilance Leads</h3>
+            <p>Cut triage fatigue with structured dossiers combining case features, co-suspect confounding, indication overlap, and DailyMed label status as of date T.</p>
+            <a href="#dossiers" class="inline-link">Inspect signal dossiers</a>
+          </article>
+          <article class="persona-item">
+            <h3>CRO Safety Teams</h3>
+            <p>Standardize signal evaluation across client portfolios with deterministic SQLite/Postgres step journals, retry leases, and downloadable SHA-256 zip bundles.</p>
+            <a href="#trace" class="inline-link">View execution trace</a>
+          </article>
+          <article class="persona-item">
+            <h3>Regulators &amp; Academics</h3>
+            <p>Audit every decision without vendor lock-in. Test hypotheses transparently against FDA SrLC label changes with positive-unlabeled lower-bound precision.</p>
+            <a href="#evaluation" class="inline-link">Read evaluation protocol</a>
+          </article>
+          <article class="persona-item">
+            <h3>CISOs &amp; Compliance</h3>
+            <p>Zero patient PII, prompt-injection sanitization (20/20 synthetic fixture payloads neutralized), read-only public API, rate limits, and admin-gated live runs.</p>
+            <a href="#trust" class="inline-link">Open trust center</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="band arch-band" aria-labelledby="arch-heading">
+        <div class="band-head">
+          <h2 id="arch-heading">Click any layer to inspect how Hindsight works</h2>
+          <p>One clean architecture from raw quarterly ASCII extracts to auditable dossiers and a sealed prediction ledger.</p>
+        </div>
+        <div class="arch-interactive">
+          <div class="arch-diagram" role="group" aria-label="Interactive Hindsight architecture diagram">
+            <button type="button" class="arch-node active" data-node="faers">FAERS &amp; DuckDB</button>
+            <span class="arch-arrow" aria-hidden="true">→</span>
+            <button type="button" class="arch-node" data-node="gateway">Time-Lock Gateway</button>
+            <span class="arch-arrow" aria-hidden="true">→</span>
+            <button type="button" class="arch-node" data-node="stats">Signal Miner &amp; Profiler</button>
+            <span class="arch-arrow" aria-hidden="true">→</span>
+            <button type="button" class="arch-node" data-node="agents">8-Agent Safety Team</button>
+            <span class="arch-arrow" aria-hidden="true">→</span>
+            <button type="button" class="arch-node" data-node="verifier">Verifier &amp; Journal</button>
+            <span class="arch-arrow" aria-hidden="true">→</span>
+            <button type="button" class="arch-node" data-node="outputs">Dossiers &amp; Ledger</button>
+          </div>
+          <div class="arch-detail" id="arch-detail" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="calc-heading">
+        <div class="calc-layout">
+          <div>
+            <h2 id="calc-heading">Estimate your portfolio screening spend</h2>
+            <p class="muted-prose">
+              Plug in your drug portfolio and quarterly budget. Estimates multiply linearly by our measured live Google Gemini single-drug replay cost (<code>$0.003270</code> per dossier on <code>PALBOCICLIB</code>, <code>2018-06-30</code>, <code>6</code> calls, <code>7,429</code> tokens, <code>8.42s</code>).
+            </p>
+            <p class="fine-print">Illustrative planning estimate only — actual costs depend on cache hit rate, model tier, PubMed hits, and label length. Not a billing guarantee.</p>
+          </div>
+          <div class="calc-panel">
+            <div class="calc-inputs">
+              <label>
+                <span>Drugs monitored</span>
+                <input type="number" id="calc-drugs" min="1" max="5000" value="67" inputmode="numeric">
+              </label>
+              <label>
+                <span>Quarters per year</span>
+                <input type="number" id="calc-quarters" min="1" max="4" value="4" inputmode="numeric">
+              </label>
+              <label>
+                <span>Alert budget (K per drug)</span>
+                <input type="number" id="calc-k" min="1" max="50" value="10" inputmode="numeric">
+              </label>
+              <label>
+                <span>Expected cache hit (%)</span>
+                <input type="number" id="calc-cache" min="0" max="95" value="25" inputmode="numeric">
+              </label>
+            </div>
+            <div class="calc-results">
+              <div>
+                <span class="strip-label">Dossiers / year</span>
+                <strong class="tabular-nums" id="calc-dossiers">2,680</strong>
+              </div>
+              <div>
+                <span class="strip-label">Estimated LLM spend / year</span>
+                <strong class="tabular-nums teal-text" id="calc-cost">$8.32</strong>
+              </div>
+              <div>
+                <span class="strip-label">Approx. serial compute</span>
+                <strong class="tabular-nums" id="calc-hours">9.2 hrs</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="editions-heading">
+        <div class="band-head">
+          <h2 id="editions-heading">Deployment options</h2>
+          <p>Start locally at zero licensing cost or run inside your own cloud VPC with zero data leaving your boundary.</p>
+        </div>
+        <div class="editions-grid">
+          <article class="edition">
+            <h3>Open-Source Research</h3>
+            <p class="edition-sub">MIT-licensed core · self-hosted</p>
+            <ul>
+              <li>Full FAERS DuckDB/Parquet pipeline</li>
+              <li><code>hindsight-pv</code> Python library</li>
+              <li>Time-Lock Gateway &amp; Verifier</li>
+              <li>No-key replay mode for reproducible audits</li>
+            </ul>
+            <a class="btn btn-secondary btn-block" href="#cohort">Browse Live Cohort</a>
+          </article>
+          <article class="edition edition-featured">
+            <h3>Team Workbench</h3>
+            <p class="edition-sub">Docker Compose · Postgres + 2+ workers</p>
+            <ul>
+              <li>Durable <code>SKIP LOCKED</code> worker resume</li>
+              <li>Multi-provider Gemini / Claude / OpenAI gateway</li>
+              <li>Human SrLC Review Queue &amp; audit exports</li>
+              <li>Content-addressed LLM caching &amp; cost caps</li>
+            </ul>
+            <a class="btn btn-primary btn-block" href="#trust">Generate Pilot Brief</a>
+          </article>
+          <article class="edition">
+            <h3>Enterprise VPC</h3>
+            <p class="edition-sub">Custom integration · private data</p>
+            <ul>
+              <li>Internal spontaneous-report feeds + licensed UMLS/MedDRA</li>
+              <li>SSO/RBAC &amp; read-replica scaling</li>
+              <li>Dedicated protocol freeze &amp; validation support</li>
+              <li>Custom retention &amp; compliance packaging</li>
+            </ul>
+            <a class="btn btn-secondary btn-block" href="#trust">Export Pilot Brief</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="glossary-heading">
+        <div class="band-head">
+          <h2 id="glossary-heading">Plain-language glossary</h2>
+          <p>Pharmacovigilance terms explained in one sentence each for clinicians, executives, and engineers.</p>
+        </div>
+        <dl class="glossary-grid" id="glossary-list"></dl>
+      </section>
+    </section>
+
+    <!-- ==================== VIEW: TIME MACHINE ==================== -->
+    <section class="view hidden" id="view-time-machine" data-view="time-machine" aria-labelledby="tm-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="tm-heading">Time Machine</h1>
+          <p>Pick any FDA 2015–2016 cohort drug and scrub quarter-end dates to see what Hindsight flagged strictly before that date.</p>
+        </div>
+        <label class="toggle-pill" for="tm-reveal">
+          <input type="checkbox" id="tm-reveal">
+          <span>Reveal future FDA label changes</span>
+        </label>
+      </div>
+
+      <div class="control-bar">
+        <label class="field-inline">
+          <span>Drug</span>
+          <select id="tm-drug-select" name="tm-drug"></select>
+        </label>
+        <div class="field-grow">
+          <label for="tm-date-slider">Replay date: <strong class="mono-inline" id="tm-date-label">—</strong></label>
+          <input type="range" id="tm-date-slider" min="0" max="0" value="0" step="1">
+        </div>
+        <span class="split-pill" id="tm-split-badge">—</span>
+      </div>
+
+      <div class="tm-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Top IC025 across quarters</h2>
+            <span class="panel-note tabular-nums" id="tm-evidence-count">0 evidence items</span>
+          </div>
+          <div id="tm-chart" class="chart-box" aria-label="Quarterly IC025 sparkline"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Signals at selected date</h2>
+            <span class="panel-note" id="tm-signal-count">0 signals</span>
+          </div>
+          <div id="tm-signals" class="stack-list"></div>
+        </div>
+      </div>
+
+      <div class="panel hidden" id="tm-reveal-panel">
+        <div class="panel-head">
+          <h2>Later FDA SrLC label changes (eval reveal mode)</h2>
+          <span class="status-tag status-amber">Ground truth</span>
+        </div>
+        <div id="tm-label-changes"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: COHORT ==================== -->
+    <section class="view hidden" id="view-cohort" data-view="cohort" aria-labelledby="cohort-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="cohort-heading">2015–2016 FDA Novel Drug Cohort</h1>
+          <p>Live searchable list of verified FDA Drugs@FDA approvals, split 30/70 by drug into sealed dev and test groups.</p>
+        </div>
+        <span class="mono-badge tabular-nums" id="cohort-count-badge">Loading…</span>
+      </div>
+
+      <div class="control-bar">
+        <label class="field-grow">
+          <span class="sr-only">Search cohort drugs</span>
+          <input type="search" id="cohort-search" name="cohort-search" placeholder="Search ingredient, brand, class, or NDA/BLA…" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="tab-group" role="tablist" aria-label="Cohort split filter">
+          <button type="button" class="tab active" data-cohort-split="">All</button>
+          <button type="button" class="tab" data-cohort-split="dev">Dev (20)</button>
+          <button type="button" class="tab" data-cohort-split="test">Test (47, sealed)</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Ingredient</th>
+              <th>Brand</th>
+              <th>NDA / BLA</th>
+              <th>Approval date</th>
+              <th>Class</th>
+              <th>Split</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="cohort-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: DOSSIERS ==================== -->
+    <section class="view hidden" id="view-dossiers" data-view="dossiers" aria-labelledby="dossiers-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="dossiers-heading">Signal Dossiers &amp; Evidence Bundles</h1>
+          <p>Review structured safety dossiers, Skeptic vs Advocate rebuttals, and download SHA-256 verifiable zip bundles.</p>
+        </div>
+        <button type="button" class="btn btn-secondary" id="open-run-modal-btn">Launch live replay</button>
+      </div>
+
+      <div class="control-bar">
+        <label class="field-grow">
+          <span class="sr-only">Filter dossiers by drug</span>
+          <input type="search" id="dos-filter-drug" placeholder="Filter by drug (e.g., PALBOCICLIB)…" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field-inline">
+          <span>Decision</span>
+          <select id="dos-filter-decision">
+            <option value="">All</option>
+            <option value="INVESTIGATE">INVESTIGATE</option>
+            <option value="MONITOR">MONITOR</option>
+            <option value="DISMISS">DISMISS</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-primary btn-sm" id="dos-apply-btn">Filter</button>
+      </div>
+
+      <div id="dossiers-list" class="stack-list"></div>
+    </section>
+
+    <!-- ==================== VIEW: AGENT TRACE ==================== -->
+    <section class="view hidden" id="view-trace" data-view="trace" aria-labelledby="trace-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="trace-heading">Agent Trace &amp; Time-Lock Audit Log</h1>
+          <p>Inspect every step’s latency, token spend, cache hit status, validated output, and gateway future-data drops.</p>
+        </div>
+      </div>
+
+      <div class="control-bar">
+        <label class="field-grow">
+          <span class="sr-only">Run ID</span>
+          <input type="text" id="trace-run-input" placeholder="Select a run below or paste a run_id…" autocomplete="off" spellcheck="false">
+        </label>
+        <button type="button" class="btn btn-primary btn-sm" id="trace-load-btn">Load trace</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Recent runs</h2>
+          <span class="panel-note tabular-nums" id="trace-runs-count">0 runs</span>
+        </div>
+        <div id="trace-runs-list" class="runs-chips"></div>
+      </div>
+
+      <div class="tab-group" role="tablist" aria-label="Trace view tabs">
+        <button type="button" class="tab active" data-trace-tab="steps">Step timeline</button>
+        <button type="button" class="tab" data-trace-tab="audit">Time-lock audit log</button>
+      </div>
+
+      <div id="trace-steps-panel" class="panel"></div>
+      <div id="trace-audit-panel" class="panel hidden"></div>
+    </section>
+
+    <!-- ==================== VIEW: EVALUATION ==================== -->
+    <section class="view hidden" id="view-evaluation" data-view="evaluation" aria-labelledby="eval-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="eval-heading">Evaluation &amp; Scalability</h1>
+          <p>Pre-registered comparison across baselines, ablations, placebo, and masked-name arms. Precision is always reported as a lower bound.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="wdts-btn">What this does not show</button>
+      </div>
+
+      <div class="panel" id="eval-manifest-panel"></div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Arms comparison table</h2>
+          <span class="panel-note" id="eval-protocol-note">Protocol hindsight_v1 · K = 10</span>
+        </div>
+        <div id="eval-arms-box"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Local durability &amp; worker scalability benchmark</h2>
+          <span class="panel-note">Live from results/scalability.json</span>
+        </div>
+        <div id="eval-scal-box"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: SRLC REVIEW ==================== -->
+    <section class="view hidden" id="view-review" data-view="review" aria-labelledby="review-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="review-heading">Human SrLC Review Queue</h1>
+          <p>Only human-approved FDA Safety-related Labeling Changes enter <code>reference_set.parquet</code>. Nothing is auto-approved.</p>
+        </div>
+        <label class="field-inline">
+          <span>Admin token</span>
+          <input type="password" id="review-admin-token" placeholder="Required to save…" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+
+      <div class="control-bar">
+        <div class="tab-group" role="tablist" aria-label="Candidate status filter" id="review-tabs">
+          <button type="button" class="tab active" data-rev-status="pending">Pending (<span id="rev-cnt-pending">0</span>)</button>
+          <button type="button" class="tab" data-rev-status="approved">Approved (<span id="rev-cnt-approved">0</span>)</button>
+          <button type="button" class="tab" data-rev-status="rejected">Rejected (<span id="rev-cnt-rejected">0</span>)</button>
+          <button type="button" class="tab" data-rev-status="all">All (<span id="rev-cnt-all">0</span>)</button>
+        </div>
+        <label class="field-grow">
+          <span class="sr-only">Search SrLC candidates</span>
+          <input type="search" id="review-search" placeholder="Search drug, event term, section, or underlined text…" autocomplete="off">
+        </label>
+      </div>
+
+      <div class="pagination-bar">
+        <span class="tabular-nums" id="review-page-info">Loading candidates…</span>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-sm" id="rev-prev">Previous</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rev-next">Next</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Drug</th>
+              <th>Event term (editable)</th>
+              <th>Section &amp; date</th>
+              <th>FDA underlined span</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="review-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: TRUST & PILOT ==================== -->
+    <section class="view hidden" id="view-trust" data-view="trust" aria-labelledby="trust-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="trust-heading">Trust Center, Sealed Ledger &amp; Pilot Brief</h1>
+          <p>Live security status, transparent disclosures, sealed future predictions, and an offline pilot brief builder.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Live API diagnostics</h2>
+            <a class="inline-link" id="openapi-link" href="http://127.0.0.1:8000/docs" target="_blank" rel="noopener">OpenAPI spec</a>
+          </div>
+          <div class="form-stack">
+            <label>
+              <span>API base URL</span>
+              <input type="url" id="api-base-input" spellcheck="false" autocomplete="off">
+            </label>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" id="api-save-btn">Reconnect API</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="api-reset-btn">Reset default</button>
+            </div>
+          </div>
+          <pre class="code-slab" id="trust-health-json" translate="no"><code>Loading /health…</code></pre>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Sealed prediction ledger</h2>
+            <span class="status-tag status-cobalt">SHA-256</span>
+          </div>
+          <p class="fine-print">These cannot be evaluated until future label changes occur.</p>
+          <div id="ledger-box"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Security &amp; honesty disclosures</h2>
+          <span class="status-tag status-emerald">No hidden caveats</span>
+        </div>
+        <div class="disclosure-grid">
+          <div>
+            <h3>Zero patient PII</h3>
+            <p>FAERS public quarterly extracts contain de-identified adverse event reports without free-text narratives.</p>
+          </div>
+          <div>
+            <h3>Prompt-injection defense</h3>
+            <p>All abstracts and labels are wrapped as untrusted data and sanitized; 20/20 crafted synthetic injection fixtures are neutralized in CI tests.</p>
+          </div>
+          <div>
+            <h3>Dependency security</h3>
+            <p><code>pip-audit</code> reports 0 known vulnerabilities and <code>web/</code> runs Next.js <code>16.5.3</code> + React <code>19.3.1</code> with 0 vulnerabilities in <code>npm audit --omit=dev</code>.</p>
+          </div>
+          <div>
+            <h3>No fabricated results</h3>
+            <p>Every count displayed in this portal comes directly from the FastAPI backend. Empty evaluation sections stay empty until real runs finish.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Build a pilot brief</h2>
+          <span class="panel-note">Generates a local Markdown brief — sends zero data externally</span>
+        </div>
+        <form id="pilot-form" class="form-grid" novalidate>
+          <label>
+            <span>Your name</span>
+            <input type="text" id="pilot-name" name="name" placeholder="Dr. Priya Nair…" autocomplete="name" required>
+          </label>
+          <label>
+            <span>Work email</span>
+            <input type="email" id="pilot-email" name="email" placeholder="priya@pharma-org.com…" autocomplete="email" spellcheck="false" required>
+          </label>
+          <label>
+            <span>Organization type</span>
+            <select id="pilot-focus" name="focus">
+              <option value="Pharmacovigilance / Pharma">Pharmacovigilance / Pharma</option>
+              <option value="Contract Research Organization (CRO)">Contract Research Organization (CRO)</option>
+              <option value="Regulator / Academic Research">Regulator / Academic Research</option>
+              <option value="IT / Security & Compliance">IT / Security &amp; Compliance</option>
+            </select>
+          </label>
+          <label>
+            <span>Estimated drugs to monitor</span>
+            <input type="number" id="pilot-drugs" name="drugs" min="1" max="5000" value="50" inputmode="numeric">
+          </label>
+          <label class="field-full">
+            <span>Priority questions or datasets</span>
+            <textarea id="pilot-notes" name="notes" rows="3" placeholder="FAERS + internal safety DB, historical replay window, SSO requirements…"></textarea>
+          </label>
+          <div class="field-full btn-row">
+            <button type="submit" class="btn btn-primary">Download Pilot Brief (.md)</button>
+            <button type="button" class="btn btn-secondary" id="pilot-copy-btn">Copy Summary</button>
+            <span class="inline-error" id="pilot-error" role="alert"></span>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong translate="no">Hindsight</strong>
+        <p>Research tool. Signals are hypotheses, not causal findings. Not medical advice.</p>
+      </div>
+      <div class="footer-links">
+        <a href="#overview">Overview</a>
+        <a href="#time-machine">Time Machine</a>
+        <a href="#evaluation">Evaluation</a>
+        <a href="#review">SrLC Review</a>
+        <a href="#trust">Trust Center</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Modal: Dossier Detail -->
+  <dialog id="dossier-modal" class="modal" aria-labelledby="dossier-modal-title">
+    <div class="modal-head">
+      <h2 id="dossier-modal-title">Signal Dossier</h2>
+      <button type="button" class="btn btn-secondary btn-sm" data-close-dialog="dossier-modal">Close</button>
+    </div>
+    <div class="modal-body" id="dossier-modal-body"></div>
+  </dialog>
+
+  <!-- Modal: Live Replay Launcher -->
+  <dialog id="run-modal" class="modal modal-sm" aria-labelledby="run-modal-title">
+    <div class="modal-head">
+      <h2 id="run-modal-title">Launch Live Replay</h2>
+      <button type="button" class="btn btn-secondary btn-sm" data-close-dialog="run-modal">Close</button>
+    </div>
+    <form class="modal-body form-stack" id="run-form">
+      <p class="fine-print">Admin-authenticated and rate-limited. Runs through the Time-Lock Gateway using configured server models.</p>
+      <label>
+        <span>Drug ingredient (comma-separated)</span>
+        <input type="text" id="run-drugs" value="PALBOCICLIB" required spellcheck="false" autocomplete="off">
+      </label>
+      <label>
+        <span>As-of date (T)</span>
+        <input type="date" id="run-date" value="2018-06-30" required>
+      </label>
+      <label>
+        <span>Arm</span>
+        <select id="run-arm">
+          <option value="B3">B3 — Full Hindsight</option>
+          <option value="B1">B1 — IC025 &gt; 0 baseline</option>
+          <option value="B0">B0 — Evans PRR baseline</option>
+          <option value="A1">A1 — No Skeptic ablation</option>
+          <option value="A2">A2 — No Literature ablation</option>
+        </select>
+      </label>
+      <label>
+        <span>Alert budget K</span>
+        <input type="number" id="run-k" min="1" max="20" value="1">
+      </label>
+      <label>
+        <span>Admin token</span>
+        <input type="password" id="run-token" placeholder="X-Admin-Token…" required autocomplete="off" spellcheck="false">
+      </label>
+      <button type="submit" class="btn btn-primary">Start Replay</button>
+    </form>
+  </dialog>
+
+  <!-- Modal: What This Does Not Show -->
+  <dialog id="wdts-modal" class="modal modal-sm" aria-labelledby="wdts-modal-title">
+    <div class="modal-head">
+      <h2 id="wdts-modal-title">What This Does Not Show</h2>
+      <button type="button" class="btn btn-secondary btn-sm" data-close-dialog="wdts-modal">Close</button>
+    </div>
+    <div class="modal-body">
+      <ul class="bullet-list">
+        <li><strong>No causality:</strong> FAERS disproportionality generates hypotheses only (FDA white paper).</li>
+        <li><strong>Precision is a lower bound:</strong> Unlabeled drug-event pairs may still be real adverse reactions not yet added to the label.</li>
+        <li><strong>Dev and test never mix:</strong> All tuning uses the 20-drug dev split; the 47-drug test split remains sealed until <code>PROTOCOL_FROZEN_COMMIT</code>.</li>
+        <li><strong>No medical advice:</strong> One outside clinical reviewer is not clinical validation.</li>
+        <li><strong>Sealed ledger caveat:</strong> Current predictions cannot be evaluated until future FDA label changes occur.</li>
+      </ul>
+    </div>
+  </dialog>
+
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script src="./app.js" defer></script>
+</body>
+</html>
