@@ -41,6 +41,13 @@ jobs:
         run: npm ci
       - name: Lint & import-linter
         run: make lint
+      - name: Strict complexity gate on refactored architecture
+        working-directory: ./backend
+        run: >-
+          uv run ruff check --select C901,PLR0915
+          hindsight/pipeline hindsight/timelock hindsight/provenance
+          hindsight/tests_stat hindsight/ledger
+          hindsight/eval/ground_truth.py hindsight/eval/reveal.py
       - name: Typecheck
         run: make typecheck
       - name: Backend & Playwright tests

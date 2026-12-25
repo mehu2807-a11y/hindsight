@@ -34,28 +34,25 @@ class CaseFile(BaseModel):
 
     def collect_evidence_ids(self) -> list[str]:
         """Return deduplicated, non-empty evidence IDs accumulated across all sections."""
-        raw: list[str] = []
-        if self.stats.get("evidence_id"):
-            raw.append(str(self.stats["evidence_id"]))
-        if self.features.get("evidence_id"):
-            raw.append(str(self.features["evidence_id"]))
-        for eid in self.label.get("evidence_ids") or []:
-            raw.append(str(eid))
-        for item in self.literature.get("evidence") or []:
-            if isinstance(item, dict) and item.get("evidence_id"):
-                raw.append(str(item["evidence_id"]))
-        for eid in self.mechanism.get("evidence_ids") or []:
-            raw.append(str(eid))
-        for tr in self.falsification_tests:
-            if isinstance(tr, dict) and tr.get("evidence_id"):
-                raw.append(str(tr["evidence_id"]))
-        seen: set[str] = set()
-        out: list[str] = []
-        for x in raw:
-            if x and x not in seen:
-                seen.add(x)
-                out.append(x)
-        return out
+        lit_eids = [
+            str(item["evidence_id"])
+            for item in (self.literature.get("evidence") or [])
+            if isinstance(item, dict) and item.get("evidence_id")
+        ]
+        test_eids = [
+            str(tr["evidence_id"])
+            for tr in self.falsification_tests
+            if isinstance(tr, dict) and tr.get("evidence_id")
+        ]
+        raw = [
+            str(self.stats.get("evidence_id") or ""),
+            str(self.features.get("evidence_id") or ""),
+            *(str(e) for e in (self.label.get("evidence_ids") or [])),
+            *lit_eids,
+            *(str(e) for e in (self.mechanism.get("evidence_ids") or [])),
+            *test_eids,
+        ]
+        return list(dict.fromkeys(x for x in raw if x))
 
 
 __all__ = ["CaseFile"]

@@ -245,17 +245,19 @@ class AsOfView:
         if primaryids is None:
             sql = (
                 f"SELECT t.* FROM {table} t "
-                "JOIN _asof_cases c ON t.primaryid = c.primaryid"
+                "JOIN _asof_cases c ON t.primaryid = c.primaryid "
+                "ORDER BY ALL"
             )
             return self._query_dicts(sql)
-        pids = [int(p) for p in primaryids]
+        pids = sorted({int(p) for p in primaryids})
         if not pids:
             return []
         placeholders = ", ".join("?" for _ in pids)
         sql = (
             f"SELECT t.* FROM {table} t "
             "JOIN _asof_cases c ON t.primaryid = c.primaryid "
-            f"WHERE t.primaryid IN ({placeholders})"
+            f"WHERE t.primaryid IN ({placeholders}) "
+            "ORDER BY ALL"
         )
         return self._query_dicts(sql, pids)
 

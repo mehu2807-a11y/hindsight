@@ -49,7 +49,31 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "C4"]
+select = ["E", "F", "I", "B", "C4", "C901", "PLR0915"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.pylint]
+max-statements = 60
+
+[tool.ruff.lint.per-file-ignores]
+# Pre-existing legacy functions pending phased migration; zero ignores on pipeline/, timelock/,
+# provenance/, tests_stat/, ledger/, eval/ground_truth.py, and eval/reveal.py.
+"hindsight/agents/label.py" = ["C901"]
+"hindsight/data/faers/asof.py" = ["C901"]
+"hindsight/data/umls/loader.py" = ["C901", "PLR0915"]
+"hindsight/eval/bundle.py" = ["C901"]
+"hindsight/eval/leak_hunter.py" = ["PLR0915"]
+"hindsight/eval/metrics.py" = ["C901", "PLR0915"]
+"hindsight/llm/gateway.py" = ["PLR0915"]
+"hindsight/orchestrator/workflows.py" = ["C901", "PLR0915"]
+"hindsight/stats/batch.py" = ["C901"]
+"hindsight/verifier/check.py" = ["C901"]
+"../scripts/make_data.py" = ["C901", "PLR0915"]
+"../scripts/make_eval.py" = ["C901", "PLR0915"]
+"../scripts/make_ledger.py" = ["PLR0915"]
+"../scripts/tune_dev.py" = ["PLR0915"]
 
 [tool.mypy]
 strict = true

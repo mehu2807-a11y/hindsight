@@ -1,87 +1,100 @@
 # Architecture
 
+Generated directly from the declared pipeline DAGs (`configs/pipelines/*.yaml`) and verified
+against the live codebase. See `/architecture/pipelines` on the FastAPI server for the JSON
+representation used by the UI.
+
 ## Diagram ("Hindsight in one picture")
 
 ```mermaid
-flowchart TD
-    FAERS[FAERS quarterly ASCII] -->|parse, dedupe| DuckDB[(DuckDB + Parquet<br/>partitioned by quarter)]
-    SrLC[FDA SrLC label changes] -->|human-approved| RefSet[(reference_set.parquet)]
-    DailyMed[DailyMed SPL versions] --> LabelVers[label versions]
-    PubMed[PubMed E-utilities] --> Lit[date-filtered records]
-    DuckDB --> GW[Time-Lock Gateway<br/>as_of, audit log, evidence store]
-    RefSet -.->|eval only, after run| Eval
-    GW --> Sig[Signal Miner<br/>PRR, ROR, IC, chi-square]
-    GW --> Prof[Case Profiler<br/>reporter mix, co-suspects,<br/>indications, duplicates]
-    Sig --> Tri[Triage agent]
-    Prof --> Tri
-    Tri --> Lab[Label agent]
-    Tri --> LitA[Literature agent]
-    Tri --> Mech[Mechanism agent]
-    Lab --> Skep[Skeptic agent]
-    LitA --> Skep
-    Mech --> Skep
-    Skep --> Adv[Advocate agent]
-    Adv --> Jud[Judge agent]
-    Jud --> Ver[Verifier<br/>mechanical checks]
-    Ver --> Wri[Dossier Writer]
-    Wri --> Dos[Dossiers JSON + Markdown]
-    GW --> Jour[Step journal (Postgres)<br/>leases, retries, resume]
-    Dos --> API[FastAPI API]
-    Dos --> UI[Next.js web app<br/>Time Machine, Dossier, Trace,<br/>Evaluation, Ledger]
-    UI --> API
+flowchart LR
+  subgraph Offline["Offline ingest (make data)"]
+    SRC[FAERS / DailyMed / PubMed / SrLC] --> ING[Parsers + dedupe] --> STORE[(DuckDB + Parquet<br/>56Q DEMO..RPSR + THER)]
+  end
+
+  subgraph Replay["Replay process (no ground-truth capability)"]
+    VIEW["AsOfView T (timelock/view.py)<br/>SQL WHERE source_date &lt;= T - lag"]
+    STEPS["Step registry (pipeline/steps/*.py)<br/>15 pure @step functions, typed Pydantic I/O"]
+    DAG["Pipeline DAGs (configs/pipelines/*.yaml)<br/>13 arms declared as data"]
+    ENG["Durable journal + real worker<br/>(orchestrator/journal.py, worker.py)"]
+    PROV["Provenance receipts + Merkle root<br/>(provenance/receipts.py, merkle.py)"]
+    STORE --> VIEW --> STEPS
+    DAG --> ENG --> STEPS --> PROV
+  end
+
+  subgraph Eval["Eval process (separate capability)"]
+    GT["GroundTruthReader (eval/ground_truth.py)<br/>no shared base class with replay"] --> SCORE["Metrics, CIs, Empirical Null"]
+  end
+
+  PROV --> LEDGER[(Sealed ledger + Merkle root)]
+  LEDGER --> SCORE
+  LEDGER --> API[Read-only FastAPI + reveal guard] --> UI[Next.js UI]
+  SCORE --> API
 ```
 
-## Data flow
+## Module Layout
 
-1. FAERS quarterly extracts (`DEMO`, `DRUG`, `REAC`, `OUTC`, `RPSR`, `INDI`) are parsed defensively, stored as Parquet partitioned by quarter, and queried through DuckDB views.
-2. `as_of_cases(T)` returns, for each `caseid`, the single version with the highest `caseversion` whose `fda_dt <= T`, tie-broken by `primaryid`, excluding deleted cases. This is the only allowed way to read FAERS for replay results.
-3. Every agent/tool call passes `as_of` through the Time-Lock Gateway, which refuses future-dated data, writes audit entries, and assigns stable `evidence_id`s (SHA-256 of content).
-4. Statistics (PRR, ROR, IC/IC025, chi-square, time series) and profiler features are computed deterministically from the as-of case set.
-5. Agents (Triage, Label, Literature, Skeptic, Mechanism, Advocate, Judge, Dossier Writer) reason over gateway outputs only, never computing statistics themselves. Each claim cites `evidence_id`s.
-6. The Verifier checks every evidence ID, quote, number, and date; failures trigger one repair attempt, then the claim is dropped and logged.
-7. The durable orchestrator runs the step journal on Postgres (`SELECT ... FOR UPDATE SKIP LOCKED`), with leases, retries, budgets, and resume-after-kill.
-8. Dossiers are persisted; the API serves them plus replay-mode traces. The UI shows Time Machine, dossiers, traces, evaluation, ledger, and architecture pages.
+| Package | Responsibility |
+|---|---|
+| `hindsight/timelock/view.py` | SQL-enforced DuckDB `AsOfView` locking `cases`, `drug`, `reac`, `outc`, `indi`, `rpsr`, `ther`, `labels`, and `pubmed` to `T - lag_days`, plus a `dropped_future_second_line` counter. |
+| `hindsight/timelock/evidence.py` | Standalone content-addressed `EvidenceStore` (`SHA-256` IDs + multi-date `evidence_seen` visibility wall). |
+| `hindsight/timelock/audit.py` | Standalone append-only `AuditLog` and time-lock receipt builder. |
+| `hindsight/tests_stat/falsification/*.py` | 7 individual falsification test modules (`indication_matched_prr`, `exclude_cosuspect`, `reporter_stratified`, `dechallenge_rechallenge`, `time_to_onset`, `duplicate_robust`, `stimulated_reporting`). |
+| `hindsight/pipeline/{registry,context,dag,runner,case_file}.py` | `@step(name, version)` registry, typed `StepContext`, YAML DAG loader with cycle checks, `<100`-line `replay_dag(view=...)`, and shared `CaseFile`. |
+| `hindsight/pipeline/steps/*.py` | 15 typed, registered steps (`case_view`, `miner`, `stage_a_filter`, `triage`, `rank`, `label`, `literature`, `mechanism`, `lessons`, `skeptic`, `falsify`, `advocate`, `judge`, `verify`, `write`). |
+| `hindsight/provenance/{receipts,merkle}.py` | Content-addressed step keys (no `run_id`), signed receipts with `model_served` mismatch enforcement, and domain-separated SHA-256 Merkle proofs. |
+| `hindsight/ledger/sealed.py` | Sealed `predictions.json` + `.sha256` + `merkle_root`, verified offline via `scripts/verify_bundle.py --ledger-merkle-root`. |
+| `hindsight/eval/ground_truth.py` | Isolated `GroundTruthReader` (no inheritance from `TimeLockGateway` or `AsOfView`, blocked outside `open_for_eval()`). |
+| `hindsight/eval/reveal.py` | Single reveal guard allowing ground-truth reveal **only** for sealed runs with `T + 24 months <= data_end_date`. |
+| `hindsight/orchestrator/worker.py` | Claims pending or expired-lease steps from the journal, looks up the handler in the registry, rebuilds typed input from `input_json`, executes it, and completes (or fails) the step. Zero placeholder completions. |
 
-## Step journal design
+## Declared Pipeline DAGs (`configs/pipelines/*.yaml`)
 
-A `runs` table and a `steps` table store, for each step: status, attempt, a lease with expiry, input hash, output, error, cost, and timing. Workers claim steps with `SELECT ... FOR UPDATE SKIP LOCKED`. Every step is idempotent and keyed by `(run_id, step_name, input_hash)`. A killed worker's lease expires and another worker resumes the step. No Temporal or Celery; the whole engine lives in `backend/hindsight/orchestrator/`.
+| Arm | Uses LLM | Topological Steps |
+|---|---|---|
+| `B0` | No | `case_view` → `miner` → `rank (evans_signal)` |
+| `B1` | No | `case_view` → `miner` → `stage_a_filter (ic025)` → `rank (ic_signal)` |
+| `B2` | Yes | `case_view` → `miner` → `stage_a_filter (ic025)` → `triage` → `write` |
+| `B3` | Yes | `case_view` → `miner` → `stage_a_filter` → `triage` → `[label, literature, mechanism]` → `skeptic` → `advocate` → `judge` → `verify` → `write` |
+| `B3F` | Yes | `B3` + `falsify (mode: agent)` between `skeptic` and `advocate` |
+| `B3F_ALL` | Yes | `B3` + `falsify (mode: all)` (all 7 tests) |
+| `B3F_RAND` | Yes | `B3` + `falsify (mode: rand)` (seeded `k` random tests) |
+| `B3F_ABSTAIN` | Yes | `B3F` + dual pinned Judge (`enable_dual_judge: true` → `NEEDS_HUMAN` on disagreement) |
+| `B3FM` | Yes | `B3F` + `lessons` (time-locked `source_date <= T`) before `skeptic` |
+| `A1` | Yes | `B3` with `skeptic` disabled |
+| `A2` | Yes | `B3` with `literature` disabled |
+| `P` | Yes | `B3` with placebo `literature`/`mechanism` |
+| `M` | Yes | `B3` with masked drug names in `label`/`literature`/`mechanism` |
 
-## Time-lock design
+Live DAG JSON endpoint: `GET /architecture/pipelines`.
 
-- `gateway/time_lock.py`: single entry point. Every method signature includes `as_of: date`.
-- Every response carries `source_id`, `source_date`, `as_of`, and is stored in the evidence table with `evidence_id = SHA-256(content)`, full text, and the gateway audit log.
-- `SrLC` and `reference_set` access is blocked for agents/replay; only the `eval` package reads them, and only after a run completes, enforced by capability separation (separable modules/imports).
-- Hypothesis property tests prove no returned item has `source_date > as_of`.
+## Step Journal & Real Worker Recovery
 
-## Agent contracts
+- `steps` table stores `(run_id, step_name, step_version, input_hash, input_json, status, attempt, lease_expiry, output, error, model_id, served_model, tokens, cost, timing_ms, cache_hit, verifier_passed, verifier_failures)`.
+- Content-addressed key: `sha256(step_name, step_version, canonical_json(input), config_sha256, prompt_sha256, model_requested)` — no `run_id`, enabling cross-run cache hits.
+- Postgres uses `SELECT ... FOR UPDATE SKIP LOCKED`.
+- `scripts/demo_kill.py` supports:
+  - `--backend postgres`: real 2-worker `docker compose` + `docker kill` proof (requires a host with Docker/Postgres).
+  - `--backend sqlite`: local multi-process subprocess kill-and-resume proof verifying identical Merkle roots (`merkle_equal: true`) and zero duplicate LLM calls (`upstream_llm_calls: 1, cache_hits: 1`).
 
-Each agent:
-- Has a versioned prompt in `agents/prompts/<agent>.vN.md`.
-- Returns JSON validated against a Pydantic schema.
-- Cites `evidence_id`s for every factual claim.
-- Receives only gateway outputs.
-- Has a per-call timeout and token budget.
-- Never computes statistics itself; treats retrieved text as untrusted data inside delimiters.
+## Capability Separation & Static Checks
 
-## Failure handling
+- `import-linter` (`backend/pyproject.toml`): blocks `agents`, `gateway`, `ledger`, `memory`, `orchestrator`, `pipeline`, `profiler`, `provenance`, `stats`, `tests_stat`, `timelock`, and `verifier` from importing `hindsight.data.srlc` or `hindsight.eval`; blocks `api` from importing `hindsight.data.srlc`, `hindsight.eval.reference`, or `hindsight.eval.ground_truth`.
+- Ruff `C901` (`max-complexity = 15`) and `PLR0915` (`max-statements = 60`) are enabled in `backend/pyproject.toml` and enforced strictly with zero ignores on all refactored architecture packages in CI (`.github/workflows/ci.yml`).
+- Adversarial verification: `scripts/run_leak_hunter.py` (`50/50` post-`T` attempts blocked, `results/leak_hunter.json`) and `test_timelock_wall.py` (planted future rows in every table, `dropped_future_second_line == 0`).
 
-- Per-call timeouts, exponential backoff on 429/5xx, circuit breaker.
-- Per-run budgets for tokens, cost (USD), and wall-clock; on exhaustion, stop gracefully with partial-result status.
-- Verifier failure → one repair attempt; second failure drops the claim and logs it.
-- Killed worker → lease expires → another worker resumes; cached LLM responses prevent duplicate spend.
+## Scaling Notes (Honest Environment Status)
 
-## Scaling notes
+- Local host does **not** have Docker or Postgres binaries installed (`psql`, `postgres`, `docker` absent). Accordingly, no Postgres scalability numbers are claimed here.
+- Latency-simulating local **SQLite WAL fallback** benchmark (`scripts/benchmark_scalability.py`, `1–3 s` simulated LLM latency + `5%` HTTP `429`s, `8` dossiers, `results/scalability.json`):
+  - `1 worker`: `112.64s` (`0.071` dossiers/s)
+  - `2 workers`: `55.91s` (`0.143` dossiers/s)
+  - `4 workers`: `28.34s` (`0.282` dossiers/s)
+  - `8 workers`: `13.12s` (`0.610` dossiers/s)
+- Re-run `scripts/benchmark_scalability.py` and `scripts/demo_kill.py --backend postgres` on a Docker/Postgres host before claiming production Postgres throughput.
 
-- **Local SQLite WAL replay benchmark (`scripts/benchmark_scalability.py --tasks 8`, recorded in `results/scalability.json`)**:
-  - `1 worker`: `0.3631s` total (`22.03` dossiers/s, `p50=47.04 ms`, `p95=59.97 ms`, cache hit `87.5%`, `resumed_runs=1`)
-  - `2 workers`: `0.3763s` total (`21.26` dossiers/s, `p50=88.68 ms`, `p95=163.29 ms`, cache hit `100%`, `resumed_runs=1`)
-  - `4 workers`: `0.3398s` total (`23.55` dossiers/s, `p50=125.66 ms`, `p95=258.57 ms`, cache hit `100%`, `resumed_runs=1`)
-  - `8 workers`: `0.3734s` total (`21.43` dossiers/s, `p50=261.51 ms`, `p95=354.56 ms`, cache hit `100%`, `resumed_runs=1`)
-  - Because `FakeAdapter` LLM calls take <1 ms, multi-worker local threads contend on SQLite's single-writer lock across nested agent pools; in production Postgres (`SELECT ... FOR UPDATE SKIP LOCKED`), multiple worker containers scale I/O-bound LLM steps without single-writer blocking.
-- More workers: add worker containers to `docker-compose.yml`.
-- Partitioned DuckDB + Zstd Parquet (`data/faers_parquet/`) for multi-year FAERS history.
-- Postgres read replica for the API/UI read path.
+## Migration Status (Honest Disclosure)
 
-## Cost per dossier
-
-Recorded per step (tokens, cost, latency, cache hit/miss) and aggregated in the trace and `results/manifest.json`.
+- All 15 steps, YAML DAG loader, SQL `AsOfView`, split `timelock/` + `tests_stat/falsification/`, isolated `GroundTruthReader`, provenance receipts, Merkle roots, reveal guard, real worker execution, and `replay_dag(view=...)` are implemented and tested.
+- `backend/hindsight/orchestrator/workflows.py` retains the backward-compatible legacy `Workflow.replay()` shim for existing callers while phased migration onto `pipeline/runner.py:replay_dag` finishes.
+- Agent ablation tables comparing `B3F` with/without `Advocate` and `Mechanism` on dev will be populated once human-approved `data/reference_set.parquet` exists.
