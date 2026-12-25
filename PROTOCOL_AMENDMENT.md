@@ -38,14 +38,33 @@ J = 0.50 * Sens@K + 0.30 * TWD + 0.20 * Precision@K_lower_bound
 1. **Metadata vintage (`drug_metadata()`):** RxNorm, MED-RT mechanisms, and EPC drug classes come from `UMLS 2026AB` (current release, not historically frozen to `T`); stored metadata records carry `metadata_vintage: "umls_2026ab_current"` and `vintage_note`.
 2. **Deleted-case list:** FAERS deleted-case exclusions use the cumulative `2026` deleted-case file (`241,245` IDs), which is not quarter-stamped back to `T`.
 3. **Missing DailyMed `setid`s:** `8 / 67` cohort drugs (primarily withdrawn products: `PARATHYROID HORMONE`, `DACLATASVIR DIHYDROCHLORIDE`, `NECITUMUMAB`, `LESINURAD`, `DACLIZUMAB`, `OBETICHOLIC ACID`, `LIXISENATIDE`, `OLARATUMAB`) have no single-product active DailyMed `setid`; `LabelAgent` returns `UNKNOWN` when no label is retrievable.
-4. **LLM training cutoff vs replay window:** Historical replay dates (`2015–2019`) precede Gemini's stated `2025-01-31` cutoff; leak probe, masked-name (`M`), and placebo (`P`) arms must be run once `reference_set.parquet` exists to quantify recall risk. Adding replay dates through `2025` is recommended in a future signed amendment before opening `--split test`.
+4. **LLM training cutoff vs replay window:** Historical replay dates (`2015–2019`) precede Gemini's stated `2025-01-31` cutoff. Pre/post-cutoff splits do **not** prove absence of leakage ([arXiv:2608.02985](https://arxiv.org/html/2608.02985)); memorization is checked via the `NAMES_ONLY` arm alongside masked-name (`M`) and placebo (`P`) arms. **We tested for memorization and cannot rule it out.**
 
 ## 4. Before Running `--split test` (Human Sign-Off Required)
 
-1. Approve/reject `data/srlc_candidate_queue.csv` at `/review` to create `data/reference_set.parquet` (plus 20% double-review).
+1. Approve/reject `data/srlc_candidate_queue_v3.csv` at `/review` to create `data/reference_set.parquet` (plus 20% double-review with Reviewer 1 & Reviewer 2 slots).
 2. Optionally approve `docs/EVAL_OBJECTIVE.md` + Stage B budget and run `scripts/tune_dev.py` on dev split only, updating `configs/final.yaml` and its SHA-256 above.
-3. Commit `PROTOCOL.md`, `PROTOCOL_AMENDMENT.md`, and `configs/final.yaml`, then set `PROTOCOL_FROZEN_COMMIT=<commit_hash>`.
+3. Commit `PROTOCOL.md`, `PROTOCOL_AMENDMENT.md`, `configs/final.yaml`, and `configs/commitments.yaml`, then set `PROTOCOL_FROZEN_COMMIT=<commit_hash>`.
 4. Run `--split test` **exactly once** using `configs/final.yaml` unchanged.
+
+## 5. Binding Predictions, Fair Comparison & Memorization Amendment (2026-12-25)
+
+- **Commitments menu file:** [configs/commitments.yaml](configs/commitments.yaml)
+- **Commitments menu SHA-256:** `9f8133c7cd4d3de22565b99ccdafa4cfe6918a45d859c78d56c96e26b50f7f1e`
+- **Allowed caps:** `MONITOR`, `DISMISS` (enforcement may **only lower** `verdict_raw`; never raises a verdict; uses the strictest cap if multiple commitments fail).
+- **Fixed menu summary:**
+  - `indication_matched_prr`, `exclude_cosuspect`, `duplicate_robust`: default `prr < 2.0` (`cap: MONITOR`); allowed `prr < / <= [1.5, 2.0]`, `ic025 < / <= [0.0]`, `survived == [false]`.
+  - `reporter_stratified`: default `hp_prr < 2.0` (`cap: MONITOR`); allowed `hp_prr < / <= [1.5, 2.0]`, `hp_share < [0.2, 0.25]`, `survived_in_hp == [false]`.
+  - `dechallenge_rechallenge`: default `dechal_positive_share < 0.25` (`cap: MONITOR`); allowed `dechal_positive_share < [0.2, 0.25, 0.3]`, `dechal_positive_share == [0.0]`, `rechal_positive_share == [0.0]`.
+  - `time_to_onset`: default `weibull_shape < 0.5` (`cap: MONITOR`); allowed `weibull_shape < [0.5, 0.85]`, `weibull_shape > [2.0, 3.0]`, `median_days < [1.0]`.
+  - `stimulated_reporting`: default `post_to_pre_ratio >= 2.0` (`cap: MONITOR`); allowed `post_to_pre_ratio >= / > [2.0, 3.0]`, `stimulated_flag == [true]`.
+- **Execution invariant:** Each Skeptic commitment is validated against the YAML menu and journaled with its SHA-256 and UTC timestamp **strictly before** its corresponding falsification test runs. Tests with insufficient cases, null PRR, or missing dates return `status = NOT_EVALUABLE` (never `FAILED`). Failed `SKEPTIC`, `ADVOCATE`, or `JUDGE` calls are stored as `status = failed`, retried on resume, counted (`SKEPTIC_FAILED`, `ADVOCATE_FAILED`, `JUDGE_FAILED`), and excluded from paired comparisons.
+- **Fair test-selection comparison (`AGENT` vs `RANDOM` × 5 seeds vs `ALL`):** Skeptic runs once per dossier and is frozen; `test_request` is stripped from objections shown to Advocate and Judge; Advocate counter-tests are disabled; all arms use default parameters (`params={}`) and default failure rules so test choice is the sole difference; `RANDOM` seeds are averaged within each drug prior to 2,000-resample paired drug bootstrap.
+- **Required metrics in `results/manifest.json` (with counts, denominators, 95% drug-level bootstrap CIs):**
+  - Label-free: `commitment_failure_rate`, `override_rate`, `verdicts_changed_by_enforcement`.
+  - Reference-set-dependent (`null` until human-approved `data/reference_set.parquet` exists): `false_alarms_removed`, `true_signals_lost`, `agent_minus_random_sensitivity`, `agent_minus_random_false_alarms`.
+- **Decision rule (pre-registered before full dev run):** **Enforcement becomes the default only if it removes more false alarms than the true signals it loses on dev.**
+- **Memorization check:** `NAMES_ONLY` arm passes only drug and event names to the Judge with zero evidence. Any claim of "leak-free" or "first ever" is prohibited.
 
 Human sign-off: `<to be filled by humans>`  
 Approved commit hash: `<to be filled by humans>`
