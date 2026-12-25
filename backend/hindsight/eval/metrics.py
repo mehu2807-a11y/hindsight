@@ -212,19 +212,26 @@ def evaluate_arm_results(
     total_cost = 0.0
     total_wall = 0.0
     total_dossiers = 0
+    total_tests_executed = 0
     already_labeled_count = 0
     verifier_rejections = 0
     total_model_calls = 0
     latencies: list[float] = []
     ranked_items: list[tuple[tuple[Any, ...], int]] = []
+    per_drug_fa: dict[str, int] = {}
+    per_drug_tests: dict[str, int] = {}
+    per_drug_dos_cnt: dict[str, int] = {}
+    per_drug_cost: dict[str, float] = {}
 
     for rec in replay_records:
+        rec_drug = str(rec.get("drug", "")).upper()
         as_of = str(rec.get("as_of", ""))
         lat_s = float(rec.get("wall_clock_s", 0.0))
         latencies.append(lat_s)
         total_wall += lat_s
         ms = rec.get("model_stats", {}) or {}
-        total_cost += float(ms.get("total_cost_usd", 0.0))
+        rec_cost = float(ms.get("total_cost_usd", 0.0))
+        total_cost += rec_cost
         total_model_calls += int(ms.get("total_calls", 0))
         verifier_rejections += int(rec.get("verifier_rejections", 0))
         raw_dossiers = rec.get("dossiers", [])
@@ -235,6 +242,9 @@ def evaluate_arm_results(
             d for d in raw_dossiers if str(d.get("decision", "")).upper() != "ALREADY_LABELED"
         ][:k]
         total_dossiers += len(dossiers)
+        if rec_drug:
+            per_drug_cost[rec_drug] = per_drug_cost.get(rec_drug, 0.0) + rec_cost
+            per_drug_dos_cnt[rec_drug] = per_drug_dos_cnt.get(rec_drug, 0) + len(dossiers)
         as_of_dt: dt.date | None = None
         if as_of:
             try:
@@ -244,6 +254,16 @@ def evaluate_arm_results(
         for dos in dossiers:
             d_up = str(dos.get("drug", "")).upper()
             ev_low = str(dos.get("event", "")).lower()
+            t_cnt = int(
+                dos.get("tests_executed_count")
+                if dos.get("tests_executed_count") is not None
+                else len(dos.get("falsification_tests") or [])
+            )
+            total_tests_executed += t_cnt
+            if d_up:
+                per_drug_tests[d_up] = per_drug_tests.get(d_up, 0) + t_cnt
+                if not rec_drug:
+                    per_drug_dos_cnt[d_up] = per_drug_dos_cnt.get(d_up, 0) + 1
             is_pos = int(
                 as_of_dt is not None
                 and any(
@@ -259,6 +279,8 @@ def evaluate_arm_results(
             if str(dos.get("decision", "")).upper() == "INVESTIGATE":
                 flagged_total += 1
                 flagged_known_positive += is_pos
+                if not is_pos and d_up:
+                    per_drug_fa[d_up] = per_drug_fa.get(d_up, 0) + 1
 
     # Stepwise AUPRC (lower bound) over ranked dossiers
     ranked_items.sort(key=lambda x: x[0], reverse=True)
@@ -276,11 +298,32 @@ def evaluate_arm_results(
                 prev_rec = rec_v
 
     lat_sorted = sorted(latencies)
+    false_alarms = flagged_total - flagged_known_positive
+    tests_per_dos = (total_tests_executed / total_dossiers) if total_dossiers else 0.0
     precision_lb = (flagged_known_positive / flagged_total) if flagged_total else 0.0
     cost_per_dos = (total_cost / total_dossiers) if total_dossiers else 0.0
     cost_per_rep = (total_cost / len(replay_records)) if replay_records else 0.0
     lat_per_rep = (total_wall / len(replay_records)) if replay_records else 0.0
     rejection_rate = (verifier_rejections / total_model_calls) if total_model_calls else 0.0
+
+    per_drug_sens_map: dict[str, float] = {}
+    pos_drugs_sorted = sorted(
+        {str(getattr(p, "drug", "") or p.get("drug", "")).upper() for p in positives}
+    )
+    for d_k, s_v in zip(pos_drugs_sorted, all_score["per_drug_sensitivity"], strict=False):
+        per_drug_sens_map[d_k] = float(s_v)
+    all_metric_drugs = sorted(
+        set(per_drug_dos_cnt) | set(per_drug_fa) | set(per_drug_tests) | set(per_drug_sens_map)
+    )
+    per_drug_metrics: dict[str, dict[str, float]] = {}
+    for d_k in all_metric_drugs:
+        dc = per_drug_dos_cnt.get(d_k, 0)
+        per_drug_metrics[d_k] = {
+            "sensitivity": per_drug_sens_map.get(d_k, 0.0),
+            "false_alarms": float(per_drug_fa.get(d_k, 0)),
+            "tests_per_dossier": (per_drug_tests.get(d_k, 0) / dc) if dc else 0.0,
+            "cost_per_dossier_usd": (per_drug_cost.get(d_k, 0.0) / dc) if dc else 0.0,
+        }
 
     return {
         "arm": arm,
@@ -292,6 +335,9 @@ def evaluate_arm_results(
         "lead_time_median_days": all_score["lead_time_median_days"],
         "lead_time_iqr_days": all_score["lead_time_iqr_days"],
         "precision_at_k_lower_bound": round(precision_lb, 4),
+        "false_alarms": false_alarms,
+        "tests_executed_total": total_tests_executed,
+        "tests_per_dossier": round(tests_per_dos, 4),
         "auprc_lower_bound": round(auprc_lb, 4),
         "cost_per_dossier_usd": round(cost_per_dos, 6),
         "cost_per_replay_usd": round(cost_per_rep, 6),
@@ -316,6 +362,7 @@ def evaluate_arm_results(
         },
         "per_drug_sensitivity": all_score["per_drug_sensitivity"],
         "per_drug_twd": all_score.get("per_drug_twd", []),
+        "per_drug_metrics": per_drug_metrics,
     }
 
 

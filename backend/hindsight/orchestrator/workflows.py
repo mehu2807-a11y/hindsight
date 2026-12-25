@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -74,6 +75,20 @@ class ReplayConfig:
     filter_product_issues: bool = True
     filter_progression: bool = True
     filter_indication: bool = True
+    # Agency ablation controls (B3F_RAND / B3F_ALL)
+    rand_test_budget: int = 3
+    rand_seed: int = 42
+
+
+ALL_FALSIFICATION_TESTS: tuple[str, ...] = (
+    "indication_matched_prr",
+    "exclude_cosuspect",
+    "reporter_stratified",
+    "dechallenge_rechallenge",
+    "time_to_onset",
+    "duplicate_robust",
+    "stimulated_reporting",
+)
 
 
 @dataclass
@@ -257,7 +272,8 @@ class Workflow:
         judge_agent = JudgeAgent(self.model_gateway, *self._agent_cfg("judge"))
         writer_agent = DossierWriterAgent(self.model_gateway, *self._agent_cfg("writer"))
         retro_agent = RetrospectiveAgent(self.model_gateway, *self._agent_cfg("writer"))
-        use_falsification = arm in ("B3F", "B3FM")
+        use_falsification = arm in ("B3F", "B3FM", "B3F_ALL", "B3F_RAND")
+        agent_selects_tests = arm in ("B3F", "B3FM")
         use_memory = arm == "B3FM" and self.lesson_store is not None
         active_lessons: list[str] = []
 
@@ -968,7 +984,7 @@ class Workflow:
                                 features=ft,
                                 label=lo,
                                 literature=lito,
-                                falsification_enabled=use_falsification,
+                                falsification_enabled=agent_selects_tests,
                                 lessons=lsns,
                                 as_of=as_of,
                             )
@@ -1007,7 +1023,7 @@ class Workflow:
                         _step_skeptic,
                     )
 
-                    if use_falsification and isinstance(skeptic_out, dict):
+                    if agent_selects_tests and isinstance(skeptic_out, dict):
                         sk_reqs = list(skeptic_out.get("test_request") or [])
                         for ob in skeptic_out.get("objections") or []:
                             if isinstance(ob, dict) and ob.get("test_request"):
@@ -1025,6 +1041,35 @@ class Workflow:
                                 )
                                 if t_res is not None:
                                     executed_tests.append(t_res)
+                    elif arm == "B3F_ALL":
+                        for r_idx, tname in enumerate(ALL_FALSIFICATION_TESTS, start=1):
+                            t_res = _execute_falsification_req(
+                                {"test_name": tname, "params": {}},
+                                d_up,
+                                ev_name,
+                                d_aliases,
+                                feat,
+                                lit_items,
+                                f"falsify_all_{r_idx}:{d_up}:{ev_name}",
+                            )
+                            if t_res is not None:
+                                executed_tests.append(t_res)
+                    elif arm == "B3F_RAND":
+                        rng = random.Random(f"{config.rand_seed}:{as_of}:{d_up}:{ev_name}")
+                        k_rand = min(len(ALL_FALSIFICATION_TESTS), max(0, config.rand_test_budget))
+                        chosen = rng.sample(list(ALL_FALSIFICATION_TESTS), k=k_rand)
+                        for r_idx, tname in enumerate(chosen, start=1):
+                            t_res = _execute_falsification_req(
+                                {"test_name": tname, "params": {}},
+                                d_up,
+                                ev_name,
+                                d_aliases,
+                                feat,
+                                lit_items,
+                                f"falsify_rand_{r_idx}:{d_up}:{ev_name}",
+                            )
+                            if t_res is not None:
+                                executed_tests.append(t_res)
 
                     all_eids_pre = [
                         x
@@ -1075,7 +1120,7 @@ class Workflow:
                                 objections=objs,
                                 evidence=eids,
                                 test_results=et,
-                                falsification_enabled=use_falsification,
+                                falsification_enabled=agent_selects_tests,
                                 as_of=as_of,
                             )
                             return StepResult(
@@ -1121,7 +1166,7 @@ class Workflow:
                         _step_advocate,
                     )
 
-                    if use_falsification and isinstance(advocate_out, dict):
+                    if agent_selects_tests and isinstance(advocate_out, dict):
                         adv_reqs = list(advocate_out.get("counter_tests") or [])[:2]
                         for r_idx, req in enumerate(adv_reqs, start=1):
                             if isinstance(req, dict):
@@ -1299,6 +1344,7 @@ class Workflow:
                         "skeptic": skeptic_out,
                         "advocate": advocate_out,
                         "falsification_tests": executed_tests,
+                        "tests_executed_count": len(executed_tests),
                         "lessons_used": active_lessons,
                         "judge": judge_dict,
                     }
@@ -1326,6 +1372,7 @@ class Workflow:
         already_labeled_count = sum(
             1 for d in dossiers if str(d.get("decision", "")).upper() == "ALREADY_LABELED"
         )
+        total_tests_executed = sum(int(d.get("tests_executed_count", 0)) for d in dossiers)
         final_status = "partial_result" if partial_reason else "completed"
         result_summary = {
             "run_id": rid,
@@ -1335,6 +1382,7 @@ class Workflow:
             "arm": arm,
             "dossier_count": len(dossiers),
             "already_labeled_count": already_labeled_count,
+            "total_tests_executed": total_tests_executed,
             "lessons_written": lessons_written,
             "dossiers": dossiers,
             "verifier_rejections": verifier.rejection_counter,

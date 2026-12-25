@@ -30,6 +30,7 @@ from hindsight.data.faers.asof import AsOfViews  # noqa: E402
 from hindsight.data.labels.dailymed import DailyMedClient  # noqa: E402
 from hindsight.data.pubmed.client import PubMedClient  # noqa: E402
 from hindsight.data.umls.loader import get_umls_index  # noqa: E402
+from hindsight.eval.ablation import compare_agency_ablation  # noqa: E402
 from hindsight.eval.arms import ALL_ARMS  # noqa: E402
 from hindsight.eval.metrics import paired_bootstrap_diff, write_evidence_md  # noqa: E402
 from hindsight.eval.reference import load_reference_set, post_cutoff_positives  # noqa: E402
@@ -290,7 +291,16 @@ def main(argv: list[str] | None = None) -> int:
 
     results_by_arm: dict[str, dict[str, Any]] = {}
     b1_replays: list[dict[str, Any]] = []
-    for arm in args.arms:
+    # Run B3F before B3F_RAND when both are requested so B3F_RAND matches its test budget
+    ordered_arms = sorted(
+        args.arms, key=lambda a: (1 if a.upper() == "B3F_RAND" else 0)
+    )
+    for arm in ordered_arms:
+        arm_overrides = dict(replay_overrides)
+        if arm.upper() == "B3F_RAND" and "B3F" in results_by_arm:
+            b3f_tpd = float(results_by_arm["B3F"].get("tests_per_dossier", 0.0))
+            if b3f_tpd > 0.0:
+                arm_overrides["rand_test_budget"] = max(1, min(7, round(b3f_tpd)))
         res = run_evaluation(
             wf,
             EvalConfig(
@@ -309,11 +319,13 @@ def main(argv: list[str] | None = None) -> int:
             max_dates=args.max_dates,
             out_dir=results_root,
             return_replay_records=(arm == "B1"),
-            replay_overrides=replay_overrides,
+            replay_overrides=arm_overrides,
         )
         if arm == "B1" and "_replay_records" in res:
             b1_replays = list(res.pop("_replay_records", []))
         results_by_arm[arm] = res
+
+    agency_ablation = compare_agency_ablation(results_by_arm)
 
     paired_b3_vs_b1 = None
     if "B3" in results_by_arm and "B1" in results_by_arm:
@@ -367,8 +379,13 @@ def main(argv: list[str] | None = None) -> int:
         "latest_stated_cutoff": settings.latest_model_cutoff(),
         "post_cutoff_positive_count": len(post_cutoff),
         "paired_bootstrap_b3_vs_b1": paired_b3_vs_b1,
+        "agency_ablation": agency_ablation,
         "arms": {
-            arm: {k: v for k, v in m.items() if k not in ("per_drug_sensitivity", "per_drug_twd")}
+            arm: {
+                k: v
+                for k, v in m.items()
+                if k not in ("per_drug_sensitivity", "per_drug_twd", "per_drug_metrics")
+            }
             for arm, m in results_by_arm.items()
         },
         "arm_sha256": arm_hashes,
