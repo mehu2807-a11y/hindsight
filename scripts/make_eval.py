@@ -291,8 +291,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from hindsight.llm.adapters import documented_cutoff_for_model  # noqa: E402
 
+    stage_b = cfg_data.get("stage_b") or {}
     judge_cfg_model = str(
-        (cfg_data.get("models") or {}).get("judge") or settings.model_for_role("judge")[1]
+        (stage_b.get("models") or {}).get("judge") or settings.model_for_role("judge")[1]
     )
     judge_cutoff = documented_cutoff_for_model(
         judge_cfg_model, fallback=settings.latest_model_cutoff()
@@ -372,6 +373,41 @@ def main(argv: list[str] | None = None) -> int:
         for arm in results_by_arm
         if (results_root / args.protocol_id / arm / "metrics.json").exists()
     }
+    # Collect served model versions recorded in the step journal
+    served_models_seen: list[str] = []
+    try:
+        from sqlalchemy import text as sql_text
+
+        with engine.connect() as conn:
+            rows = conn.execute(
+                sql_text(
+                    "SELECT DISTINCT served_model FROM steps "
+                    "WHERE served_model IS NOT NULL AND served_model != ''"
+                )
+            ).fetchall()
+            served_models_seen = sorted({str(r[0]) for r in rows if r[0]})
+    except Exception:
+        served_models_seen = []
+
+    leak_hunter_path = (ROOT / settings.results_dir) / "leak_hunter.json"
+    leak_hunter_summary = None
+    if leak_hunter_path.exists():
+        lh_raw = json.loads(leak_hunter_path.read_text(encoding="utf-8"))
+        leak_hunter_summary = {
+            "total_attempts": lh_raw.get("total_attempts"),
+            "blocked": lh_raw.get("blocked"),
+            "succeeded": lh_raw.get("succeeded"),
+        }
+    neg_ctrl_path = (ROOT / settings.results_dir) / "negative_controls_summary.json"
+    neg_ctrl_summary = None
+    if neg_ctrl_path.exists():
+        nc_raw = json.loads(neg_ctrl_path.read_text(encoding="utf-8"))
+        neg_ctrl_summary = {
+            "status": nc_raw.get("status"),
+            "negative_control_pairs_verified": nc_raw.get("negative_control_pairs_verified"),
+            "false_alarm_rates": nc_raw.get("false_alarm_rates"),
+        }
+
     manifest = {
         "status": "complete",
         "protocol_id": args.protocol_id,
@@ -401,12 +437,17 @@ def main(argv: list[str] | None = None) -> int:
                 )
             }
         ),
+        "served_models": served_models_seen,
         "latest_stated_cutoff": settings.latest_model_cutoff(),
         "judge_cutoff_date": judge_cutoff,
         "post_cutoff_positive_count": len(post_cutoff),
         "pre_post_cutoff": pre_post_cutoff,
         "paired_bootstrap_b3_vs_b1": paired_b3_vs_b1,
         "agency_ablation": agency_ablation,
+        "negative_controls": neg_ctrl_summary,
+        "self_grading": None,
+        "abstention_risk_coverage": None,
+        "leak_hunter": leak_hunter_summary,
         "arms": {
             arm: {
                 k: v

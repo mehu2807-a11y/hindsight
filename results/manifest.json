@@ -1,4 +1,74 @@
 {
   "status": "placeholder",
-  "note": "Populated by make eval / make reproduce-eval after the test-set run."
+  "note": "Awaiting human-approved data/reference_set.parquet and sealed eval run. All evaluation-set metrics remain null; only verified infrastructure, security, chaos, and config provenance counts are recorded below.",
+  "protocol_id": "hindsight_v1",
+  "config_path": "configs/final.yaml",
+  "config_sha256": "8600194632fab70352e92a8d41479ea152b55a572a395c4042abdd699412b952",
+  "calibrator_sha256": null,
+  "git_commit": "bd2d49015b1729a3a6a2d652349f10ce94087980",
+  "generated_at": "2026-12-25T08:40:14.877431Z",
+  "models": {
+    "triage": "gemini-3.1-flash-lite",
+    "label": "gemini-3.1-flash-lite",
+    "literature": "gemini-3.1-flash-lite",
+    "skeptic": "gemini-4-hydrogen",
+    "mechanism": "gemini-3.1-flash-lite",
+    "advocate": "gemini-3.1-flash-lite",
+    "judge": "gemini-4-hydrogen",
+    "judge_secondary": "gemini-3.5-flash-lite",
+    "writer": "gemini-3.1-flash-lite"
+  },
+  "judge_model_id": "gemini-4-hydrogen",
+  "judge_cutoff_date": "2026-03-31",
+  "agency_ablation": null,
+  "pre_post_cutoff": null,
+  "negative_controls": {
+    "status": "awaiting_full_label_versions_and_eval",
+    "cohort_total": 67,
+    "drugs_with_srlc_through_2026": 63,
+    "drugs_with_cached_dailymed_labels": 4,
+    "negative_control_pairs_verified": 0,
+    "false_alarm_rates": {
+      "B1": null,
+      "B3": null,
+      "B3F": null,
+      "B3FM": null
+    }
+  },
+  "self_grading": null,
+  "abstention_risk_coverage": null,
+  "leak_hunter": {
+    "total_attempts": 50,
+    "blocked": 50,
+    "succeeded": 0
+  },
+  "chaos": {
+    "passed": 6,
+    "total": 6,
+    "all_passed": true
+  },
+  "scalability": {
+    "backend": "sqlite_wal_fallback",
+    "workers_tested": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "throughput_dps_by_workers": {
+      "1": 0.071,
+      "2": 0.143,
+      "4": 0.282,
+      "8": 0.61
+    }
+  },
+  "faers": {
+    "quarters": 56,
+    "demo_rows": 20957628
+  },
+  "ther": {
+    "quarters": 56,
+    "ther_rows": 29679144,
+    "rejected_rows": 0
+  }
 }
