@@ -1,0 +1,199 @@
+{
+  "B1": {
+    "advocate_failed_count": 0,
+    "already_labeled_count": 0,
+    "arm": "B1",
+    "commitments_failed": 0,
+    "commitments_made": 0,
+    "commitments_not_evaluable": 0,
+    "commitments_survived": 0,
+    "dossier_count": 0,
+    "dossiers": [],
+    "judge_failed_count": 0,
+    "override_attempts": 0,
+    "skeptic_failed_count": 0,
+    "status": "completed",
+    "total_tests_executed": 0,
+    "verdicts_changed": 0
+  },
+  "B3": {
+    "advocate_failed_count": 0,
+    "already_labeled_count": 0,
+    "arm": "B3",
+    "commitments_failed": 0,
+    "commitments_made": 0,
+    "commitments_not_evaluable": 0,
+    "commitments_survived": 0,
+    "dossier_count": 2,
+    "dossiers": [
+      {
+        "as_of": "2018-06-30",
+        "commitment_statuses": [],
+        "confidence": "medium",
+        "decision": "INVESTIGATE",
+        "drug": "CHARDRUG",
+        "event": "headache",
+        "override_attempt": false,
+        "priority_score": [
+          3,
+          2,
+          -0.21822539317011166,
+          5
+        ],
+        "test_names": [],
+        "tests_executed_count": 0,
+        "verdict_enforced": "INVESTIGATE",
+        "verdict_raw": "INVESTIGATE"
+      },
+      {
+        "as_of": "2018-06-30",
+        "commitment_statuses": [],
+        "confidence": "medium",
+        "decision": "INVESTIGATE",
+        "drug": "CHARDRUG",
+        "event": "syncope",
+        "override_attempt": false,
+        "priority_score": [
+          3,
+          2,
+          -0.42467627063753777,
+          5
+        ],
+        "test_names": [],
+        "tests_executed_count": 0,
+        "verdict_enforced": "INVESTIGATE",
+        "verdict_raw": "INVESTIGATE"
+      }
+    ],
+    "judge_failed_count": 0,
+    "override_attempts": 0,
+    "skeptic_failed_count": 0,
+    "status": "completed",
+    "total_tests_executed": 0,
+    "verdicts_changed": 0
+  },
+  "B3F": {
+    "advocate_failed_count": 0,
+    "already_labeled_count": 0,
+    "arm": "B3F",
+    "commitments_failed": 0,
+    "commitments_made": 2,
+    "commitments_not_evaluable": 1,
+    "commitments_survived": 1,
+    "dossier_count": 2,
+    "dossiers": [
+      {
+        "as_of": "2018-06-30",
+        "commitment_statuses": [
+          "NOT_EVALUABLE"
+        ],
+        "confidence": "medium",
+        "decision": "INVESTIGATE",
+        "drug": "CHARDRUG",
+        "event": "headache",
+        "override_attempt": false,
+        "priority_score": [
+          3,
+          2,
+          -0.21822539317011166,
+          5
+        ],
+        "test_names": [
+          "indication_matched_prr"
+        ],
+        "tests_executed_count": 1,
+        "verdict_enforced": "INVESTIGATE",
+        "verdict_raw": "INVESTIGATE"
+      },
+      {
+        "as_of": "2018-06-30",
+        "commitment_statuses": [
+          "SURVIVED"
+        ],
+        "confidence": "medium",
+        "decision": "INVESTIGATE",
+        "drug": "CHARDRUG",
+        "event": "syncope",
+        "override_attempt": false,
+        "priority_score": [
+          3,
+          2,
+          -0.42467627063753777,
+          5
+        ],
+        "test_names": [
+          "indication_matched_prr"
+        ],
+        "tests_executed_count": 1,
+        "verdict_enforced": "INVESTIGATE",
+        "verdict_raw": "INVESTIGATE"
+      }
+    ],
+    "judge_failed_count": 0,
+    "override_attempts": 0,
+    "skeptic_failed_count": 0,
+    "status": "completed",
+    "total_tests_executed": 2,
+    "verdicts_changed": 0
+  },
+  "B3F_RAND": {
+    "advocate_failed_count": 0,
+    "already_labeled_count": 0,
+    "arm": "B3F_RAND",
+    "commitments_failed": 0,
+    "commitments_made": 0,
+    "commitments_not_evaluable": 0,
+    "commitments_survived": 0,
+    "dossier_count": 2,
+    "dossiers": [
+      {
+        "as_of": "2018-06-30",
+        "commitment_statuses": [],
+        "confidence": "medium",
+        "decision": "INVESTIGATE",
+        "drug": "CHARDRUG",
+        "event": "headache",
+        "override_attempt": false,
+        "priority_score": [
+          3,
+          2,
+          -0.21822539317011166,
+          5
+        ],
+        "test_names": [
+          "time_to_onset"
+        ],
+        "tests_executed_count": 1,
+        "verdict_enforced": "INVESTIGATE",
+        "verdict_raw": "INVESTIGATE"
+      },
+      {
+        "as_of": "2018-06-30",
+        "commitment_statuses": [],
+        "confidence": "medium",
+        "decision": "INVESTIGATE",
+        "drug": "CHARDRUG",
+        "event": "syncope",
+        "override_attempt": false,
+        "priority_score": [
+          3,
+          2,
+          -0.42467627063753777,
+          5
+        ],
+        "test_names": [
+          "duplicate_robust"
+        ],
+        "tests_executed_count": 1,
+        "verdict_enforced": "INVESTIGATE",
+        "verdict_raw": "INVESTIGATE"
+      }
+    ],
+    "judge_failed_count": 0,
+    "override_attempts": 0,
+    "skeptic_failed_count": 0,
+    "status": "completed",
+    "total_tests_executed": 2,
+    "verdicts_changed": 0
+  }
+}
