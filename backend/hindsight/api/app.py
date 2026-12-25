@@ -13,10 +13,10 @@ from pydantic import BaseModel, Field
 
 from hindsight.api.deps import SlidingWindowRateLimiter, get_gateway, get_journal, resolve_path
 from hindsight.data.cohort.definitions import load_split, replay_dates
-from hindsight.data.srlc.extract import candidate_queue_path
 from hindsight.data.umls.loader import get_umls_index
 from hindsight.eval.bundle import export_evidence_bundle
 from hindsight.eval.reveal import (
+    candidate_queue_path,
     decide_review_candidate,
     get_review_candidates,
     get_review_disagreements,

@@ -99,16 +99,17 @@ def test_call_with_retry_jitter_varies_and_non_retryable_fails_fast() -> None:
     low_sleeps: list[float] = []
     high_sleeps: list[float] = []
     for bag, rval in ((low_sleeps, 0.0), (high_sleeps, 1.0)):
-        seq = [_http_error(429)]
+        seq: list[Exception] = [_http_error(429)]
 
         def _fn(s: list[Exception] = seq) -> str:
             if s:
                 raise s.pop(0)
             return "ok"
 
-        got = call_with_retry(
-            _fn, max_attempts=3, sleep_fn=bag.append, rng_fn=lambda v=rval: v
-        )
+        def _rng(v: float = rval) -> float:
+            return v
+
+        got = call_with_retry(_fn, max_attempts=3, sleep_fn=bag.append, rng_fn=_rng)
         assert got == "ok"
     assert high_sleeps[0] > low_sleeps[0]
 

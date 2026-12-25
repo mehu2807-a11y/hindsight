@@ -160,8 +160,10 @@ def test_review_api_endpoints_expose_v3_fields_and_disagreements(
     qcsv = candidate_queue_path(tmp_path)
     _write_v3_sample(qcsv)
     monkeypatch.setattr(api_app, "resolve_path", lambda _p: tmp_path)
+    from hindsight import settings as settings_mod
+
     monkeypatch.setattr(
-        api_app, "settings", dataclasses.replace(api_app.settings, admin_token="test-secret")
+        api_app, "settings", dataclasses.replace(settings_mod.settings, admin_token="test-secret")
     )
 
     client = TestClient(api_app.app)

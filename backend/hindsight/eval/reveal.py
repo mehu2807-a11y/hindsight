@@ -8,7 +8,9 @@ import pathlib
 from typing import Any
 
 from hindsight.data.srlc.extract import (
+    CANDIDATE_QUEUE_FILENAME,
     build_reference_set_parquet,
+    candidate_queue_path,
     export_candidate_queue,
     load_candidate_queue,
 )
@@ -169,7 +171,9 @@ def decide_review_candidate(
 
 
 __all__ = [
+    "CANDIDATE_QUEUE_FILENAME",
     "can_reveal_run",
+    "candidate_queue_path",
     "reveal_label_changes",
     "reveal_label_changes_checked",
     "get_review_candidates",
