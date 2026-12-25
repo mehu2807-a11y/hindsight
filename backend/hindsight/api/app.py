@@ -13,11 +13,13 @@ from pydantic import BaseModel, Field
 
 from hindsight.api.deps import SlidingWindowRateLimiter, get_gateway, get_journal, resolve_path
 from hindsight.data.cohort.definitions import load_split, replay_dates
+from hindsight.data.srlc.extract import candidate_queue_path
 from hindsight.data.umls.loader import get_umls_index
 from hindsight.eval.bundle import export_evidence_bundle
 from hindsight.eval.reveal import (
     decide_review_candidate,
     get_review_candidates,
+    get_review_disagreements,
     reveal_label_changes_checked,
 )
 from hindsight.llm.adapters import BaseAdapter, FakeAdapter, build_adapter
@@ -96,7 +98,10 @@ class RunCreateRequest(BaseModel):
 
 class ReviewDecisionRequest(BaseModel):
     status: str = Field(..., pattern="^(approved|rejected|pending)$")
+    term: str | None = None
     event_term: str | None = None
+    reviewer_slot: int | None = Field(default=None, ge=1, le=2)
+    reviewer_id: str | None = None
 
 
 class HealthResponse(BaseModel):
@@ -153,7 +158,7 @@ def overview(request: Request) -> dict[str, Any]:
         if p.is_dir() and p.name.startswith("quarter=")
     ) if demo_dir.exists() else []
 
-    qpath = data_dir / "srlc_candidate_queue.csv"
+    qpath = candidate_queue_path(data_dir)
     srlc_counts = {"total": 0, "pending": 0, "approved": 0, "rejected": 0}
     srlc_sections: dict[str, int] = {}
     if qpath.exists():
@@ -639,8 +644,22 @@ def get_audit(run_id: str, request: Request) -> dict[str, Any]:
 @app.get("/review/srlc")
 def list_srlc_review_queue(request: Request) -> dict[str, Any]:
     _enforce_rate_limit(request, _public_limiter)
-    qpath = resolve_path(settings.data_dir) / "srlc_candidate_queue.csv"
-    return {"candidates": get_review_candidates(qpath)}
+    qpath = candidate_queue_path(resolve_path(settings.data_dir))
+    cands = get_review_candidates(qpath)
+    disagreements = [c for c in cands if c.get("disagreement")]
+    return {
+        "queue_file": qpath.name,
+        "candidates": cands,
+        "disagreement_count": len(disagreements),
+    }
+
+
+@app.get("/review/srlc/disagreements")
+def list_srlc_review_disagreements(request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    qpath = candidate_queue_path(resolve_path(settings.data_dir))
+    dis = get_review_disagreements(qpath)
+    return {"queue_file": qpath.name, "count": len(dis), "disagreements": dis}
 
 
 @app.post("/review/srlc/{index}")
@@ -653,17 +672,26 @@ def update_srlc_review_item(
     _enforce_rate_limit(request, _run_limiter)
     _check_admin(x_admin_token)
     data_dir = resolve_path(settings.data_dir)
-    qpath = data_dir / "srlc_candidate_queue.csv"
+    qpath = candidate_queue_path(data_dir)
+    chosen_term = body.term if (body.term is not None and body.term.strip()) else body.event_term
     approved_count = decide_review_candidate(
         qpath,
         data_dir / "reference_set.parquet",
         index,
         body.status,
-        event_term=body.event_term,
+        event_term=chosen_term,
+        reviewer_slot=body.reviewer_slot,
+        reviewer_id=body.reviewer_id,
     )
     if approved_count is None:
         raise HTTPException(status_code=404, detail="Candidate index out of range")
-    return {"index": index, "status": body.status, "approved_total": approved_count}
+    updated = get_review_candidates(qpath)[index]
+    return {
+        "index": index,
+        "status": updated["status"],
+        "disagreement": updated["disagreement"],
+        "approved_total": approved_count,
+    }
 
 
 _portal_dir = resolve_path("site")

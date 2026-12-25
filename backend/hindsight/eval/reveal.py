@@ -91,21 +91,41 @@ def reveal_label_changes(
     return rows
 
 
+def _candidate_to_dict(idx: int, e: Any) -> dict[str, Any]:
+    r1 = str(e.reviewer_1_status or "").strip().lower()
+    r2 = str(e.reviewer_2_status or "").strip().lower()
+    disagreement = bool(r1 and r2 and r1 != r2)
+    return {
+        "index": idx,
+        "drug": e.drug,
+        "term": e.event_term,
+        "event_term": e.event_term,
+        "section": e.section,
+        "label_date": e.label_date,
+        "source_id": e.source_id,
+        "source_sentence": e.source_sentence or e.underlined_text,
+        "source_url": e.source_url,
+        "supplement": e.supplement,
+        "split": e.split,
+        "already_on_prior_label": e.already_on_prior_label or "unknown",
+        "window": e.window,
+        "underlined_text": e.underlined_text or e.source_sentence,
+        "status": e.status,
+        "reviewer_1": e.reviewer_1,
+        "reviewer_1_status": e.reviewer_1_status,
+        "reviewer_2": e.reviewer_2,
+        "reviewer_2_status": e.reviewer_2_status,
+        "disagreement": disagreement,
+    }
+
+
 def get_review_candidates(queue_csv: pathlib.Path) -> list[dict[str, Any]]:
     entries = load_candidate_queue(queue_csv)
-    return [
-        {
-            "index": idx,
-            "drug": e.drug,
-            "event_term": e.event_term,
-            "section": e.section,
-            "label_date": e.label_date,
-            "source_id": e.source_id,
-            "underlined_text": e.underlined_text,
-            "status": e.status,
-        }
-        for idx, e in enumerate(entries)
-    ]
+    return [_candidate_to_dict(idx, e) for idx, e in enumerate(entries)]
+
+
+def get_review_disagreements(queue_csv: pathlib.Path) -> list[dict[str, Any]]:
+    return [c for c in get_review_candidates(queue_csv) if c.get("disagreement")]
 
 
 def decide_review_candidate(
@@ -114,13 +134,35 @@ def decide_review_candidate(
     index: int,
     status: str,
     event_term: str | None = None,
+    reviewer_slot: int | None = None,
+    reviewer_id: str | None = None,
 ) -> int | None:
     entries = load_candidate_queue(queue_csv)
     if index < 0 or index >= len(entries):
         return None
+    entry = entries[index]
     if event_term is not None and event_term.strip():
-        entries[index].event_term = event_term.strip()
-    entries[index].status = status
+        entry.event_term = event_term.strip()
+    norm_status = status.strip().lower()
+    if reviewer_slot == 1:
+        entry.reviewer_1 = (reviewer_id or entry.reviewer_1 or "reviewer_1").strip()
+        entry.reviewer_1_status = norm_status if norm_status != "pending" else ""
+    elif reviewer_slot == 2:
+        entry.reviewer_2 = (reviewer_id or entry.reviewer_2 or "reviewer_2").strip()
+        entry.reviewer_2_status = norm_status if norm_status != "pending" else ""
+
+    if reviewer_slot in (1, 2):
+        r1 = entry.reviewer_1_status.strip().lower()
+        r2 = entry.reviewer_2_status.strip().lower()
+        if r1 and r2:
+            entry.status = r1 if r1 == r2 else "pending"
+        elif r1 or r2:
+            entry.status = r1 or r2
+        else:
+            entry.status = "pending"
+    else:
+        entry.status = norm_status
+
     export_candidate_queue(entries, queue_csv)
     umls_idx = get_umls_index(settings.umls_data_dir)
     return build_reference_set_parquet(queue_csv, ref_pq, umls_index=umls_idx)
@@ -131,5 +173,6 @@ __all__ = [
     "reveal_label_changes",
     "reveal_label_changes_checked",
     "get_review_candidates",
+    "get_review_disagreements",
     "decide_review_candidate",
 ]

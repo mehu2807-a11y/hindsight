@@ -242,7 +242,7 @@ def collect_srlc_texts_through(
                 dt_s = str(row.get("label_date") or "")[:10]
                 if not ing or (dt_s and dt_s > cutoff):
                     continue
-                for field in ("event_term", "underlined_text"):
+                for field in ("term", "event_term", "underlined_text", "source_sentence"):
                     val = str(row.get(field) or "").strip()
                     if val:
                         buckets.setdefault(ing, []).append(val)

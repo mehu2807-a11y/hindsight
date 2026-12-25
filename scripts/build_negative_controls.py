@@ -13,6 +13,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from hindsight.data.cohort.definitions import load_split  # noqa: E402
+from hindsight.data.srlc.extract import candidate_queue_path  # noqa: E402
 from hindsight.eval.negative_controls import (  # noqa: E402
     build_negative_controls,
     collect_srlc_texts_through,
@@ -75,7 +76,7 @@ def main() -> int:
     cohort = split.get("cohort", [])
     srlc_texts = collect_srlc_texts_through(
         srlc_details_path=data_dir / "srlc_all_details.json",
-        srlc_queue_path=data_dir / "srlc_candidate_queue.csv",
+        srlc_queue_path=candidate_queue_path(data_dir),
         max_year=2026,
     )
     label_texts = _load_all_cached_label_texts(data_dir / "dailymed_cache", cohort)

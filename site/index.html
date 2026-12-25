@@ -522,6 +522,18 @@ WHERE rn = 1
           <p>Only human-approved FDA Safety-related Labeling Changes enter <code>reference_set.parquet</code>. Nothing is auto-approved.</p>
         </div>
         <label class="field-inline">
+          <span>Reviewer</span>
+          <select id="review-slot" aria-label="Reviewer slot">
+            <option value="1">Reviewer 1</option>
+            <option value="2">Reviewer 2</option>
+            <option value="">Direct (single)</option>
+          </select>
+        </label>
+        <label class="field-inline">
+          <span>Reviewer ID</span>
+          <input type="text" id="review-id" placeholder="Optional…" autocomplete="off">
+        </label>
+        <label class="field-inline">
           <span>Admin token</span>
           <input type="password" id="review-admin-token" placeholder="Required to save…" autocomplete="off" spellcheck="false">
         </label>
@@ -530,13 +542,14 @@ WHERE rn = 1
       <div class="control-bar">
         <div class="tab-group" role="tablist" aria-label="Candidate status filter" id="review-tabs">
           <button type="button" class="tab active" data-rev-status="pending">Pending (<span id="rev-cnt-pending">0</span>)</button>
+          <button type="button" class="tab" data-rev-status="disagreements">Disagreements (<span id="rev-cnt-disagreements">0</span>)</button>
           <button type="button" class="tab" data-rev-status="approved">Approved (<span id="rev-cnt-approved">0</span>)</button>
           <button type="button" class="tab" data-rev-status="rejected">Rejected (<span id="rev-cnt-rejected">0</span>)</button>
           <button type="button" class="tab" data-rev-status="all">All (<span id="rev-cnt-all">0</span>)</button>
         </div>
         <label class="field-grow">
           <span class="sr-only">Search SrLC candidates</span>
-          <input type="search" id="review-search" placeholder="Search drug, event term, section, or underlined text…" autocomplete="off">
+          <input type="search" id="review-search" placeholder="Search drug, term, section, source sentence, prior label, or window…" autocomplete="off">
         </label>
       </div>
 
@@ -553,10 +566,12 @@ WHERE rn = 1
           <thead>
             <tr>
               <th>Drug</th>
-              <th>Event term (editable)</th>
+              <th>Term (editable)</th>
               <th>Section &amp; date</th>
-              <th>FDA underlined span</th>
-              <th>Status</th>
+              <th>Source sentence &amp; URL</th>
+              <th>Prior label</th>
+              <th>Window</th>
+              <th>Reviewers / status</th>
               <th>Actions</th>
             </tr>
           </thead>

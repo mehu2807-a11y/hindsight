@@ -25,6 +25,15 @@ from hindsight.data.faers.normalize import normalize_pt
 
 SRLC_BASE = "https://www.accessdata.fda.gov/scripts/cder/safetylabelingchanges/"
 
+# Single shared source-of-truth filename for the human review SrLC queue.
+CANDIDATE_QUEUE_FILENAME = "srlc_candidate_queue_v3.csv"
+
+
+def candidate_queue_path(data_dir: str | pathlib.Path = "data") -> pathlib.Path:
+    """Return the canonical path to the active SrLC candidate queue CSV."""
+    return pathlib.Path(data_dir) / CANDIDATE_QUEUE_FILENAME
+
+
 # Safety sections included as ground-truth positives in PROTOCOL.md
 GROUND_TRUTH_SECTIONS = {
     "Boxed Warning",
@@ -40,10 +49,28 @@ class SlrcEntry:
     event_term: str
     section: str
     label_date: str  # ISO date YYYY-MM-DD
-    source_id: str
+    source_id: str = ""
     underlined_text: str = ""
     drug_class: str = ""
     status: str = "pending"  # pending | approved | rejected
+    source_sentence: str = ""
+    source_url: str = ""
+    supplement: str = ""
+    split: str = ""
+    already_on_prior_label: str = "unknown"
+    window: str = ""
+    reviewer_1: str = ""
+    reviewer_1_status: str = ""
+    reviewer_2: str = ""
+    reviewer_2_status: str = ""
+
+    @property
+    def term(self) -> str:
+        return self.event_term
+
+    @term.setter
+    def term(self, value: str) -> None:
+        self.event_term = value
 
 
 def _strip_html(raw: str) -> str:
@@ -185,16 +212,29 @@ class SrLCCollector:
 def parse_slrc_rows(rows: list[dict[str, Any]]) -> list[SlrcEntry]:
     out: list[SlrcEntry] = []
     for row in rows:
+        term_val = str(row.get("term") or row.get("event_term") or "")
+        sent_val = str(row.get("source_sentence") or "")
+        under_val = str(row.get("underlined_text") or sent_val)
         out.append(
             SlrcEntry(
                 drug=str(row.get("drug", "")),
-                event_term=str(row.get("event_term", "")),
+                event_term=term_val,
                 section=str(row.get("section", "")),
                 label_date=str(row.get("label_date", "")),
-                source_id=str(row.get("source_id", "")),
-                underlined_text=str(row.get("underlined_text", "")),
+                source_id=str(row.get("source_id") or row.get("supplement") or ""),
+                underlined_text=under_val,
                 drug_class=str(row.get("drug_class", "")),
                 status=str(row.get("status", "pending")),
+                source_sentence=sent_val,
+                source_url=str(row.get("source_url", "")),
+                supplement=str(row.get("supplement", "")),
+                split=str(row.get("split", "")),
+                already_on_prior_label=str(row.get("already_on_prior_label") or "unknown"),
+                window=str(row.get("window", "")),
+                reviewer_1=str(row.get("reviewer_1", "")),
+                reviewer_1_status=str(row.get("reviewer_1_status", "")),
+                reviewer_2=str(row.get("reviewer_2", "")),
+                reviewer_2_status=str(row.get("reviewer_2_status", "")),
             )
         )
     return out
@@ -253,33 +293,53 @@ def import_srlc_csv(csv_path: str | pathlib.Path) -> list[SlrcEntry]:
 
 
 def export_candidate_queue(entries: list[SlrcEntry], csv_path: str | pathlib.Path) -> pathlib.Path:
-    """Write SrLC candidates to CSV for mandatory human verification."""
+    """Write SrLC candidates to CSV (v3 schema) for mandatory human verification."""
     p = pathlib.Path(csv_path)
     p.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = [
         "drug",
-        "event_term",
-        "section",
+        "term",
         "label_date",
+        "section",
+        "source_sentence",
+        "source_url",
+        "supplement",
+        "drug_class",
+        "split",
+        "already_on_prior_label",
+        "window",
+        "status",
+        "reviewer_1",
+        "reviewer_1_status",
+        "reviewer_2",
+        "reviewer_2_status",
         "source_id",
         "underlined_text",
-        "drug_class",
-        "status",
     ]
     with p.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         for e in entries:
             writer.writerow(
                 {
                     "drug": e.drug,
-                    "event_term": e.event_term,
-                    "section": e.section,
+                    "term": e.event_term,
                     "label_date": e.label_date,
+                    "section": e.section,
+                    "source_sentence": e.source_sentence or e.underlined_text,
+                    "source_url": e.source_url,
+                    "supplement": e.supplement,
+                    "drug_class": e.drug_class,
+                    "split": e.split,
+                    "already_on_prior_label": e.already_on_prior_label or "unknown",
+                    "window": e.window,
+                    "status": e.status,
+                    "reviewer_1": e.reviewer_1,
+                    "reviewer_1_status": e.reviewer_1_status,
+                    "reviewer_2": e.reviewer_2,
+                    "reviewer_2_status": e.reviewer_2_status,
                     "source_id": e.source_id,
                     "underlined_text": e.underlined_text,
-                    "drug_class": e.drug_class,
-                    "status": e.status,
                 }
             )
     return p
@@ -368,11 +428,13 @@ def build_reference_set_parquet(
 
 
 __all__ = [
+    "CANDIDATE_QUEUE_FILENAME",
     "GROUND_TRUTH_SECTIONS",
     "SRLC_BASE",
     "SlrcEntry",
     "SrLCCollector",
     "build_reference_set_parquet",
+    "candidate_queue_path",
     "export_candidate_queue",
     "extract_underlined_spans",
     "import_srlc_csv",

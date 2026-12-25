@@ -611,41 +611,47 @@
       state.reviewAll = data.candidates || [];
       renderReview();
     } catch (err) {
-      $("review-tbody").innerHTML = `<tr><td colspan="6"><div class="empty-state"><strong>Could not load SrLC review queue</strong>${esc(String(err))}</div></td></tr>`;
+      $("review-tbody").innerHTML = `<tr><td colspan="8"><div class="empty-state"><strong>Could not load SrLC review queue</strong>${esc(String(err))}</div></td></tr>`;
     }
   }
 
-  function suggestTerms(c) {
-    const raw = String(c.underlined_text || "")
-      .split("|")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const nonHeadings = raw.filter((s) => !s.endsWith(":"));
-    const headings = raw.filter((s) => s.endsWith(":"));
-    return Array.from(new Set([...nonHeadings, ...headings])).slice(0, 5);
+  function safeHref(raw) {
+    const s = String(raw || "").trim();
+    return s.startsWith("https://") || s.startsWith("http://") ? s : "";
   }
 
   function renderReview() {
-    const c = { all: state.reviewAll.length, pending: 0, approved: 0, rejected: 0 };
+    const c = { all: state.reviewAll.length, pending: 0, approved: 0, rejected: 0, disagreements: 0 };
     for (const row of state.reviewAll) {
       if (row.status === "approved") c.approved += 1;
       else if (row.status === "rejected") c.rejected += 1;
       else c.pending += 1;
+      if (row.disagreement) c.disagreements += 1;
     }
     $("rev-cnt-pending").textContent = nf.format(c.pending);
+    $("rev-cnt-disagreements").textContent = nf.format(c.disagreements);
     $("rev-cnt-approved").textContent = nf.format(c.approved);
     $("rev-cnt-rejected").textContent = nf.format(c.rejected);
     $("rev-cnt-all").textContent = nf.format(c.all);
 
     const q = state.reviewQuery.trim().toLowerCase();
     const filtered = state.reviewAll.filter((r) => {
-      if (state.reviewStatus !== "all" && r.status !== state.reviewStatus) return false;
+      if (state.reviewStatus === "disagreements" && !r.disagreement) return false;
+      if (
+        state.reviewStatus !== "all" &&
+        state.reviewStatus !== "disagreements" &&
+        r.status !== state.reviewStatus
+      )
+        return false;
       if (!q) return true;
+      const tVal = String(r.term || r.event_term || "");
       return (
         String(r.drug || "").toLowerCase().includes(q) ||
-        String(r.event_term || "").toLowerCase().includes(q) ||
+        tVal.toLowerCase().includes(q) ||
         String(r.section || "").toLowerCase().includes(q) ||
-        String(r.underlined_text || "").toLowerCase().includes(q)
+        String(r.source_sentence || r.underlined_text || "").toLowerCase().includes(q) ||
+        String(r.already_on_prior_label || "").toLowerCase().includes(q) ||
+        String(r.window || "").toLowerCase().includes(q)
       );
     });
 
@@ -661,34 +667,41 @@
     $("rev-next").disabled = state.reviewPage >= maxPage;
 
     if (!visible.length) {
-      $("review-tbody").innerHTML = `<tr><td colspan="6"><div class="empty-state"><strong>No candidates match this filter</strong>Switch status tabs or clear the search input.</div></td></tr>`;
+      $("review-tbody").innerHTML = `<tr><td colspan="8"><div class="empty-state"><strong>No candidates match this filter</strong>Switch status tabs or clear the search input.</div></td></tr>`;
       return;
     }
 
     $("review-tbody").innerHTML = visible
       .map((row) => {
-        const curTerm = state.editedTerms[row.index] ?? row.event_term ?? "";
-        const chips = suggestTerms(row)
-          .map(
-            (t) => `<button type="button" class="chip-btn" data-chip-idx="${row.index}" data-chip-val="${esc(t)}">${esc(t)}</button>`
-          )
-          .join("");
+        const curTerm = state.editedTerms[row.index] ?? row.term ?? row.event_term ?? "";
         const stCls =
           row.status === "approved"
             ? "status-emerald"
             : row.status === "rejected"
               ? "status-crimson"
               : "status-amber";
+        const href = safeHref(row.source_url);
+        const sent = String(row.source_sentence || row.underlined_text || "").slice(0, 300);
+        const urlHtml = href
+          ? `<br><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Source PDF</a>`
+          : "";
+        const disBadge = row.disagreement
+          ? ` <span class="status-tag status-amber">disagree</span>`
+          : "";
         return `
           <tr>
             <td><strong>${esc(row.drug)}</strong></td>
-            <td style="min-width:220px;">
-              <input type="text" value="${esc(curTerm)}" data-term-input="${row.index}" aria-label="Event term for ${esc(row.drug)} row ${row.index}">
-              ${chips ? `<div class="term-chips">${chips}</div>` : ""}
+            <td style="min-width:190px;">
+              <input type="text" value="${esc(curTerm)}" data-term-input="${row.index}" aria-label="Term for ${esc(row.drug)} row ${row.index}">
             </td>
             <td><strong>${esc(row.section)}</strong><br><span class="mono-inline" style="font-size:0.78rem;color:var(--muted);">${esc(row.label_date)}</span></td>
-            <td><div class="span-preview">${esc(String(row.underlined_text || "").slice(0, 260))}</div></td>
-            <td><span class="status-tag ${stCls}">${esc(row.status)}</span></td>
+            <td><div class="span-preview">${esc(sent)}${urlHtml}</div></td>
+            <td><span class="mono-inline">${esc(row.already_on_prior_label || "unknown")}</span></td>
+            <td><span class="mono-inline">${esc(row.window || "—")}</span></td>
+            <td>
+              <span class="status-tag ${stCls}">${esc(row.status)}</span>${disBadge}
+              <div style="font-size:0.72rem;color:var(--muted);">R1: ${esc(row.reviewer_1_status || "—")} | R2: ${esc(row.reviewer_2_status || "—")}</div>
+            </td>
             <td>
               <div class="btn-row">
                 <button type="button" class="btn btn-success btn-sm" data-decide-idx="${row.index}" data-decide-status="approved">Approve</button>
@@ -709,7 +722,16 @@
     }
     const payload = { status };
     const edited = (state.editedTerms[index] || "").trim();
-    if (edited) payload.event_term = edited;
+    if (edited) {
+      payload.term = edited;
+      payload.event_term = edited;
+    }
+    const slotVal = $("review-slot") ? $("review-slot").value : "";
+    if (slotVal === "1" || slotVal === "2") {
+      payload.reviewer_slot = Number(slotVal);
+      const rid = $("review-id") ? $("review-id").value.trim() : "";
+      if (rid) payload.reviewer_id = rid;
+    }
     try {
       const res = await fetch(`${apiBase}/review/srlc/${index}`, {
         method: "POST",
@@ -721,7 +743,8 @@
         throw new Error(`HTTP ${res.status}: ${msg}`);
       }
       const data = await res.json();
-      toast(`Saved #${index} as ${status}. Approved total: ${data.approved_total}.`, "success");
+      const note = data.disagreement ? " [DISAGREEMENT flagged]" : "";
+      toast(`Saved #${index} as ${data.status}${note}. Approved total: ${data.approved_total}.`, "success");
       await loadReview();
       loadOverview();
     } catch (err) {

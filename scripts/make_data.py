@@ -32,6 +32,7 @@ from hindsight.data.faers.parse import ingest_faers_zip  # noqa: E402
 from hindsight.data.srlc.extract import (  # noqa: E402
     SlrcEntry,
     SrLCCollector,
+    candidate_queue_path,
     export_candidate_queue,
     import_srlc_csv,
 )
@@ -192,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             finally:
                 collector.close()
-        queue_path = data_dir / "srlc_candidate_queue.csv"
+        queue_path = candidate_queue_path(data_dir)
         if candidates or not queue_path.exists():
             export_candidate_queue(candidates, queue_path)
             print(f"Exported {len(candidates)} SrLC candidates to {queue_path} for human review.")
