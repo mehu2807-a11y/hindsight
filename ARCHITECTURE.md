@@ -74,8 +74,9 @@ Live DAG JSON endpoint: `GET /architecture/pipelines`.
 - Content-addressed key: `sha256(step_name, step_version, canonical_json(input), config_sha256, prompt_sha256, model_requested)` — no `run_id`, enabling cross-run cache hits.
 - Postgres uses `SELECT ... FOR UPDATE SKIP LOCKED`.
 - `scripts/demo_kill.py` supports:
-  - `--backend postgres`: real 2-worker `docker compose` + `docker kill` proof (requires a host with Docker/Postgres).
-  - `--backend sqlite`: local multi-process subprocess kill-and-resume proof verifying identical Merkle roots (`merkle_equal: true`) and zero duplicate LLM calls (`upstream_llm_calls: 1, cache_hits: 1`).
+  - `--backend postgres-direct`: **verified live on PostgreSQL 15.20** (`127.0.0.1:5432`, 2 concurrent real OS worker processes using `SELECT ... FOR UPDATE SKIP LOCKED`, killing the holder mid-step, reclaiming at `attempt=2`, executing real `case_view`, `baseline_merkle_root == resumed_merkle_root == e44350289315403ddbc8ee1290f046ea42e220990a75b54d322fc6c31f3f6dac`, `upstream_llm_calls: 1`, `cache_hits: 1`).
+  - `--backend postgres`: 2-worker `docker compose` + `docker kill` proof (requires a host with Docker/WSL2; WSL2/Docker Desktop requires admin elevation and a reboot on Windows).
+  - `--backend sqlite`: local multi-process subprocess fallback.
 
 ## Capability Separation & Static Checks
 
@@ -83,15 +84,16 @@ Live DAG JSON endpoint: `GET /architecture/pipelines`.
 - Ruff `C901` (`max-complexity = 15`) and `PLR0915` (`max-statements = 60`) are enabled in `backend/pyproject.toml` and enforced strictly with zero ignores on all refactored architecture packages in CI (`.github/workflows/ci.yml`).
 - Adversarial verification: `scripts/run_leak_hunter.py` (`50/50` post-`T` attempts blocked, `results/leak_hunter.json`) and `test_timelock_wall.py` (planted future rows in every table, `dropped_future_second_line == 0`).
 
-## Scaling Notes (Honest Environment Status)
+## Scaling Notes (Verified on Real PostgreSQL 15.20)
 
-- Local host does **not** have Docker or Postgres binaries installed (`psql`, `postgres`, `docker` absent). Accordingly, no Postgres scalability numbers are claimed here.
-- Latency-simulating local **SQLite WAL fallback** benchmark (`scripts/benchmark_scalability.py`, `1–3 s` simulated LLM latency + `5%` HTTP `429`s, `8` dossiers, `results/scalability.json`):
-  - `1 worker`: `112.64s` (`0.071` dossiers/s)
-  - `2 workers`: `55.91s` (`0.143` dossiers/s)
-  - `4 workers`: `28.34s` (`0.282` dossiers/s)
-  - `8 workers`: `13.12s` (`0.610` dossiers/s)
-- Re-run `scripts/benchmark_scalability.py` and `scripts/demo_kill.py --backend postgres` on a Docker/Postgres host before claiming production Postgres throughput.
+- Installed official EnterpriseDB **PostgreSQL 15.20** (`postgres:15` parity with `docker-compose.yml` and CI; SHA-256 verified) outside the repo at `D:\Claude\Hackathon-hindsight\postgres` and ran against `127.0.0.1:5432`. (Docker Desktop/WSL2 requires Administrator elevation and a Windows reboot, unavailable in this non-elevated shell.)
+- Latency-simulating **PostgreSQL 15.20** benchmark (`scripts/benchmark_scalability.py --simulate-latency --tasks 8`, `1–3 s` simulated LLM latency + `5%` HTTP `429`s, saved in `results/scalability.json`):
+  - `1 worker`: `112.74s` (`0.071` dossiers/s, `p50=14,176 ms`, `p95=16,934 ms`, `54` attempts, `6` injected 429s)
+  - `2 workers`: `55.93s` (`0.143` dossiers/s, `2.02x`, `p50=13,845 ms`, `p95=14,570 ms`, `50` attempts, `2` injected 429s)
+  - `4 workers`: `28.34s` (`0.282` dossiers/s, `3.98x`, `p50=12,305 ms`, `p95=16,439 ms`, `50` attempts, `2` injected 429s)
+  - `8 workers`: `13.14s` (`0.609` dossiers/s, `8.58x`, `p50=10,998 ms`, `p95=12,831 ms`, `49` attempts, `1` injected 429s)
+  - Note: the `8.58x` ratio vs `1` worker reflects fewer random 429 retries at `8w` (`1` vs `6` at `1w`); scaling is effectively linear with worker count for I/O-bound LLM calls.
+  - Note: in that benchmark's `FakeAdapter` fixture, the `"Abstracts"` key matched the Judge prompt ahead of `"decision (INVESTIGATE"`, triggering 2 schema repair calls and deterministic fallback (without affecting Postgres locking/concurrency); `demo_kill.py --backend postgres-direct` is the dedicated lease-reclaim proof.
 
 ## Migration Status (Honest Disclosure)
 

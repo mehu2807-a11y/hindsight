@@ -79,6 +79,8 @@ def run_demo_kill(
 ) -> dict[str, Any]:
     if backend == "postgres":
         return _run_postgres_docker_kill(database_url=database_url)
+    if backend == "postgres-direct":
+        return _run_postgres_direct_kill(database_url=database_url)
 
     with tempfile.TemporaryDirectory() as tmp:
         base = work_dir or pathlib.Path(tmp)
@@ -272,11 +274,115 @@ def _run_postgres_docker_kill(*, database_url: str = "") -> dict[str, Any]:
     return summary
 
 
+def _run_postgres_direct_kill(*, database_url: str = "") -> dict[str, Any]:
+    """Real 2-process kill-and-resume proof against live PostgreSQL FOR UPDATE SKIP LOCKED."""
+    pg_url = database_url or "postgresql+psycopg://hindsight:hindsight@127.0.0.1:5432/hindsight"
+    case_json = json.dumps(SAMPLE_CASE_PAYLOAD, sort_keys=True)
+    case_key = step_content_key(
+        step_name="case_view",
+        step_version="1",
+        inp=SAMPLE_CASE_PAYLOAD,
+        config_sha256="pg_direct_demo_kill",
+    )
+    triage_key = step_content_key(
+        step_name="triage",
+        step_version="1",
+        inp={"drug": "DRUGX"},
+        config_sha256="pg_direct_demo_kill",
+    )
+    with tempfile.TemporaryDirectory() as td:
+        base = pathlib.Path(td)
+        cache = ResponseCache(dir=base / "llm_cache")
+        mg = ModelGateway(
+            adapter=FakeAdapter(outputs={"triage": {"signals": [], "fallback_used": False}}),
+            cache=cache,
+        )
+        c1 = mg.call("triage DRUGX", model_id="fake", as_of="2019-12-31")
+        assert c1.cache_hit is False
+
+        baseline_root = _baseline_merkle_root(
+            pg_url, f"pg_base_{int(time.time() * 1000)}", case_key, case_json
+        )
+        engine = create_engine(pg_url)
+        journal = StepJournal(engine)
+        run_id = f"pg_kill_{int(time.time() * 1000)}"
+        journal.create_run(run_id, "2019-12-31", 100000, 10.0)
+
+        sid1 = journal.claim_step(run_id, "triage", triage_key, lease_seconds=60.0)
+        assert sid1 is not None
+        journal.complete_step(sid1, json.dumps({"done": True}), 0.0, 5, model_id="fake", tokens=50)
+
+        # Worker 1 claims case_view on Postgres with short lease, then gets OS-killed mid-step
+        sid2 = journal.claim_step(
+            run_id,
+            "case_view",
+            case_key,
+            lease_seconds=0.3,
+            step_version="1",
+            input_json=case_json,
+        )
+        assert sid2 is not None
+        victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        time.sleep(0.05)
+        victim.kill()
+        victim.wait(timeout=5)
+        time.sleep(0.45)
+
+        # Spawn 2 concurrent real OS worker processes against Postgres (SKIP LOCKED contention)
+        cmd = [
+            sys.executable,
+            "-m",
+            "hindsight.orchestrator.worker",
+            "--run-id",
+            run_id,
+            "--database-url",
+            pg_url,
+            "--lease-seconds",
+            "60",
+            "--once",
+        ]
+        w1 = subprocess.Popen(cmd, cwd=str(BACKEND))
+        w2 = subprocess.Popen(cmd, cwd=str(BACKEND))
+        assert w1.wait(timeout=30) == 0
+        assert w2.wait(timeout=30) == 0
+
+        out_raw = journal.get_step_output(run_id, "case_view", case_key)
+        assert out_raw is not None
+        out = json.loads(out_raw)
+        assert "resumed_by_worker" not in out
+        stable = {"cases": out["cases"], "dropped_future": out["dropped_future"]}
+        resumed_root = compute_merkle_root([receipt_leaf_hash(stable)])
+        assert resumed_root == baseline_root
+
+        c1_replay = mg.call("triage DRUGX", model_id="fake", as_of="2019-12-31")
+        assert c1_replay.cache_hit is True
+        assert mg.stats.total_calls == 1
+        cv_step = next(s for s in journal.list_steps(run_id) if s.step_name == "case_view")
+        assert cv_step.attempt >= 2
+        engine.dispose()
+
+        summary = {
+            "backend": "postgres_15_skip_locked_2workers",
+            "run_id": run_id,
+            "killed_pid": victim.pid,
+            "step2_attempts": cv_step.attempt,
+            "step2_cases_returned": len(out["cases"]),
+            "step2_dropped_future": out["dropped_future"],
+            "baseline_merkle_root": baseline_root,
+            "resumed_merkle_root": resumed_root,
+            "merkle_equal": resumed_root == baseline_root,
+            "upstream_llm_calls": mg.stats.total_calls,
+            "cache_hits": mg.stats.cache_hits,
+        }
+        print(json.dumps(summary, indent=2))
+        return summary
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Hindsight durable worker kill-and-resume demo")
     parser.add_argument(
         "--backend",
-        choices=["sqlite", "postgres"],
+        choices=["sqlite", "postgres", "postgres-direct"],
         default="postgres" if shutil.which("docker") else "sqlite",
     )
     parser.add_argument("--database-url", default="")

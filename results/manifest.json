@@ -5,8 +5,8 @@
   "config_path": "configs/final.yaml",
   "config_sha256": "8600194632fab70352e92a8d41479ea152b55a572a395c4042abdd699412b952",
   "calibrator_sha256": null,
-  "git_commit": "bd2d49015b1729a3a6a2d652349f10ce94087980",
-  "generated_at": "2026-12-25T08:40:14.877431Z",
+  "git_commit": "7a513104fe53dc0ae00607a63abedbc6dec1e668",
+  "generated_at": "2026-12-25T09:02:03.938007Z",
   "models": {
     "triage": "gemini-3.1-flash-lite",
     "label": "gemini-3.1-flash-lite",
@@ -48,7 +48,7 @@
     "all_passed": true
   },
   "scalability": {
-    "backend": "sqlite_wal_fallback",
+    "backend": "postgres",
     "workers_tested": [
       1,
       2,
@@ -59,7 +59,7 @@
       "1": 0.071,
       "2": 0.143,
       "4": 0.282,
-      "8": 0.61
+      "8": 0.609
     }
   },
   "faers": {

@@ -1,7 +1,7 @@
 {
   "workload": "8_dossiers_latency_sim",
-  "backend": "sqlite_wal_fallback",
-  "postgres_note": "Local Postgres binaries (psql/postgres/docker) missing on host; ran on SQLite WAL.",
+  "backend": "postgres",
+  "postgres_note": "",
   "simulated_latency_s": [
     1.0,
     3.0
@@ -11,11 +11,11 @@
     {
       "workers": 1,
       "tasks": 8,
-      "backend": "sqlite_wal_fallback",
-      "total_wall_s": 112.6411,
+      "backend": "postgres",
+      "total_wall_s": 112.7377,
       "throughput_dps": 0.071,
-      "p50_ms": 14182.84,
-      "p95_ms": 16906.06,
+      "p50_ms": 14176.43,
+      "p95_ms": 16934.39,
       "cost_per_dossier": 0.0,
       "llm_attempts": 54,
       "injected_429s": 6,
@@ -24,11 +24,11 @@
     {
       "workers": 2,
       "tasks": 8,
-      "backend": "sqlite_wal_fallback",
-      "total_wall_s": 55.9079,
+      "backend": "postgres",
+      "total_wall_s": 55.9338,
       "throughput_dps": 0.143,
-      "p50_ms": 13798.06,
-      "p95_ms": 14573.27,
+      "p50_ms": 13845.41,
+      "p95_ms": 14570.35,
       "cost_per_dossier": 0.0,
       "llm_attempts": 50,
       "injected_429s": 2,
@@ -37,28 +37,28 @@
     {
       "workers": 4,
       "tasks": 8,
-      "backend": "sqlite_wal_fallback",
-      "total_wall_s": 28.3357,
+      "backend": "postgres",
+      "total_wall_s": 28.3362,
       "throughput_dps": 0.282,
-      "p50_ms": 12291.0,
-      "p95_ms": 16442.68,
+      "p50_ms": 12304.73,
+      "p95_ms": 16438.98,
       "cost_per_dossier": 0.0,
       "llm_attempts": 50,
       "injected_429s": 2,
-      "resumed_runs": 1
+      "resumed_runs": 0
     },
     {
       "workers": 8,
       "tasks": 8,
-      "backend": "sqlite_wal_fallback",
-      "total_wall_s": 13.1151,
-      "throughput_dps": 0.61,
-      "p50_ms": 10995.36,
-      "p95_ms": 12802.28,
+      "backend": "postgres",
+      "total_wall_s": 13.1378,
+      "throughput_dps": 0.609,
+      "p50_ms": 10997.57,
+      "p95_ms": 12831.36,
       "cost_per_dossier": 0.0,
       "llm_attempts": 49,
       "injected_429s": 1,
-      "resumed_runs": 1
+      "resumed_runs": 0
     }
   ]
 }
