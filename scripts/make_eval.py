@@ -331,8 +331,24 @@ def main(argv: list[str] | None = None) -> int:
     ordered_arms = sorted(
         args.arms, key=lambda a: (1 if a.upper() == "B3F_RAND" else 0)
     )
+    # Give each arm its own independent ModelGateway token & cost budget
     for arm in ordered_arms:
         arm_overrides = dict(replay_overrides)
+        arm_overrides.setdefault("budget_tokens", settings.budget_tokens)
+        arm_overrides.setdefault("budget_cost_usd", settings.budget_cost_usd)
+        arm_mg = ModelGateway(
+            adapter=adapter,
+            cache=cache,
+            budget_tokens=int(arm_overrides["budget_tokens"]),
+            budget_cost_usd=float(arm_overrides["budget_cost_usd"]),
+        )
+        wf = Workflow(
+            gateway=gw,
+            model_gateway=arm_mg,
+            journal=journal,
+            umls_index=umls_idx,
+            adapters_by_role=adapters_by_role or None,
+        )
         if arm.upper() == "B3F_RAND" and "B3F" in results_by_arm:
             b3f_tpd = float(results_by_arm["B3F"].get("tests_per_dossier", 0.0))
             if b3f_tpd > 0.0:
@@ -432,7 +448,16 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    manifest_status = "fake_smoke_test" if is_fake_run else "complete"
+    any_partial = any(
+        int(m.get("partial_replay_count", 0)) > 0 or str(m.get("status", "")) == "partial"
+        for m in results_by_arm.values()
+    )
+    if is_fake_run:
+        manifest_status = "fake_smoke_test"
+    elif any_partial:
+        manifest_status = "partial"
+    else:
+        manifest_status = "complete"
 
     leak_hunter_path = (ROOT / settings.results_dir) / "leak_hunter.json"
     leak_hunter_summary = None

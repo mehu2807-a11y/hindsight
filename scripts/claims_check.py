@@ -62,6 +62,11 @@ def check_claims(
         errors.append(
             f"{mpath.name}: forbidden 'fake-deterministic' model found in manifest"
         )
+    if manifest.get("status") == "partial":
+        errors.append(
+            f"{mpath.name}: manifest status is 'partial'; headline metrics cannot be claimed "
+            "from an incomplete evaluation run"
+        )
     if manifest.get("status") == "placeholder":
         return errors
     for doc in docs or CLAIM_DOCS:

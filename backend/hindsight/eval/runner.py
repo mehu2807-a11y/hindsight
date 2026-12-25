@@ -159,6 +159,9 @@ def run_evaluation(
                     "run_id": str(res.get("run_id") or ""),
                     "drug": d_name,
                     "as_of": T,
+                    "status": str(res.get("status") or "completed"),
+                    "partial_reason": res.get("partial_reason"),
+                    "errors": list(res.get("errors") or []),
                     "wall_clock_s": time.time() - t0,
                     "dossiers": res.get("dossiers", []),
                     "model_stats": res.get("model_stats", {}),
@@ -188,6 +191,39 @@ def run_evaluation(
     metrics_dict["run_ids"] = [
         str(r.get("run_id") or "") for r in replay_records if r.get("run_id")
     ]
+    partial_replays = [
+        {
+            "run_id": r.get("run_id"),
+            "drug": r.get("drug"),
+            "as_of": r.get("as_of"),
+            "status": r.get("status"),
+            "partial_reason": r.get("partial_reason"),
+            "errors": r.get("errors", []),
+        }
+        for r in replay_records
+        if str(r.get("status") or "completed") != "completed" or r.get("partial_reason")
+    ]
+    metrics_dict["partial_replay_count"] = len(partial_replays)
+    metrics_dict["partial_replays"] = partial_replays
+    metrics_dict["replay_statuses"] = [
+        {
+            "run_id": r.get("run_id"),
+            "drug": r.get("drug"),
+            "as_of": r.get("as_of"),
+            "status": r.get("status"),
+            "partial_reason": r.get("partial_reason"),
+            "errors": r.get("errors", []),
+        }
+        for r in replay_records
+    ]
+    if partial_replays:
+        metrics_dict["status"] = "partial"
+        metrics_dict["arm_valid"] = False
+        metrics_dict["invalid_reason"] = (
+            f"{len(partial_replays)}_partial_replays"
+        )
+    else:
+        metrics_dict["status"] = "completed"
     arm_dir = pathlib.Path(out_dir) / config.protocol_id / config.arm
     arm_dir.mkdir(parents=True, exist_ok=True)
     (arm_dir / "metrics.json").write_text(json.dumps(metrics_dict, indent=2), encoding="utf-8")
