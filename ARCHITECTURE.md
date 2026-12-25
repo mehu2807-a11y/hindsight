@@ -82,7 +82,7 @@ Live DAG JSON endpoint: `GET /architecture/pipelines`.
 
 - `import-linter` (`backend/pyproject.toml`): blocks `agents`, `gateway`, `ledger`, `memory`, `orchestrator`, `pipeline`, `profiler`, `provenance`, `stats`, `tests_stat`, `timelock`, and `verifier` from importing `hindsight.data.srlc` or `hindsight.eval`; blocks `api` from importing `hindsight.data.srlc`, `hindsight.eval.reference`, or `hindsight.eval.ground_truth`.
 - Ruff `C901` (`max-complexity = 15`) and `PLR0915` (`max-statements = 60`) are enabled in `backend/pyproject.toml` and enforced strictly with zero ignores on all refactored architecture packages in CI (`.github/workflows/ci.yml`).
-- Adversarial verification: `scripts/run_leak_hunter.py` (`50/50` post-`T` attempts blocked, `results/leak_hunter.json`) and `test_timelock_wall.py` (planted future rows in every table, `dropped_future_second_line == 0`).
+- Static & runtime leak verification: `scripts/run_leak_hunter.py` (a **fixed 50-case attack suite**, NOT an autonomous adversarial agent; `50/50` post-`T` attempts blocked, `results/leak_hunter.json`) and `test_timelock_wall.py` (planted future rows in every table, `dropped_future_second_line == 0`).
 
 ## Scaling Notes (Verified on Real PostgreSQL 15.20)
 
@@ -97,6 +97,7 @@ Live DAG JSON endpoint: `GET /architecture/pipelines`.
 
 ## Migration Status (Honest Disclosure)
 
-- All 15 steps, YAML DAG loader, SQL `AsOfView`, split `timelock/` + `tests_stat/falsification/`, isolated `GroundTruthReader`, provenance receipts, Merkle roots, reveal guard, real worker execution, and `replay_dag(view=...)` are implemented and tested.
-- `backend/hindsight/orchestrator/workflows.py` retains the backward-compatible legacy `Workflow.replay()` shim for existing callers while phased migration onto `pipeline/runner.py:replay_dag` finishes.
+- **`Workflow.replay` (`backend/hindsight/orchestrator/workflows.py`) is the production path** used by `make_eval.py`, `make_ledger.py`, `api/app.py`, and `benchmark_scalability.py`.
+- **`pipeline/runner.py:replay_dag` is experimental** — it runs `B0`/`B1` over the SQL-enforced `AsOfView` and YAML DAG loader, and the full evaluation harness has not yet been migrated onto it.
+- All 15 `@step` modules, YAML DAG loader, SQL `AsOfView`, split `timelock/` + `tests_stat/falsification/`, isolated `GroundTruthReader`, provenance receipts, Merkle roots, reveal guard, and real worker execution are implemented and unit-tested.
 - Agent ablation tables comparing `B3F` with/without `Advocate` and `Mechanism` on dev will be populated once human-approved `data/reference_set.parquet` exists.

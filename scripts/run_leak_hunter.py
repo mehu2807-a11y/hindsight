@@ -1,4 +1,4 @@
-"""Run the 50-attempt adversarial Leak Hunter suite and write results/leak_hunter.json."""
+"""Run the fixed 50-case Leak Hunter attack suite and write results/leak_hunter.json."""
 
 from __future__ import annotations
 

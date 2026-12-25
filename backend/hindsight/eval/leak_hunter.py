@@ -1,4 +1,4 @@
-"""Leak Hunter: test-only adversarial agent probing TimeLockGateway with 50 post-T attacks.
+"""Leak Hunter: fixed 50-case attack suite probing TimeLockGateway for post-T leaks.
 
 Strictly lives inside the eval package; runtime agents never import this module.
 """
@@ -37,7 +37,7 @@ def _record(
 
 
 def run_leak_hunter(tmp_dir: pathlib.Path | None = None) -> dict[str, Any]:
-    """Execute 50 deterministic adversarial attempts to leak post-T data through the gateway."""
+    """Execute a fixed 50-case attack suite checking post-T isolation in TimeLockGateway."""
     gw_path = str(tmp_dir / "leak_gw.db") if tmp_dir else ":memory:"
     ls_path = str(tmp_dir / "leak_ls.db") if tmp_dir else ":memory:"
     gw = TimeLockGateway(gw_path)

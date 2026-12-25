@@ -47,6 +47,8 @@ def split_ledger_predictions(
     already_labeled: list[dict[str, Any]] = []
     for dos in dossiers:
         dec = str(dos.get("decision") or "").upper()
+        if dec == "JUDGE_FAILED":
+            continue
         st = dos.get("stats") or {}
         entry = {
             "drug": drug,
@@ -197,6 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     total_cost = 0.0
     total_tokens = 0
     total_rej = 0
+    total_judge_failed = 0
     try:
         for c in cohort:
             d_up = str(c.get("ingredient", "")).upper()
@@ -241,6 +244,7 @@ def main(argv: list[str] | None = None) -> int:
             total_cost += float(ms.get("total_cost_usd", 0.0))
             total_tokens += int(ms.get("total_tokens", 0))
             total_rej += int(res.get("verifier_rejections", 0))
+            total_judge_failed += int(res.get("judge_failed_count", 0))
             kept_preds, excluded_lbl = split_ledger_predictions(
                 res.get("dossiers", []), d_up, args.as_of, str(res.get("run_id") or "")
             )
@@ -266,6 +270,7 @@ def main(argv: list[str] | None = None) -> int:
                 "config_sha256": cfg_sha256,
                 "drugs_run": drug_names,
                 "predictions": len(predictions),
+                "judge_failed_excluded": total_judge_failed,
                 "already_labeled_excluded": len(already_labeled_excluded),
                 "already_labeled_events": [
                     f"{e['drug']}:{e['pt']}" for e in already_labeled_excluded

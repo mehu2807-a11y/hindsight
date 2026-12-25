@@ -37,10 +37,12 @@ def write_predictions(
         "predictions": predictions,
     }
     text = json.dumps(payload, indent=2, sort_keys=True)
-    p.write_text(text, encoding="utf-8")
+    with p.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     sig_path = p.with_suffix(".sha256")
-    sig_path.write_text(f"{digest}  {p.name}\n", encoding="utf-8")
+    with sig_path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(f"{digest}  {p.name}\n")
     proofs = [merkle_proof(leaves, i) for i in range(len(leaves))] if leaves else []
     return {
         "sha256": digest,
@@ -64,7 +66,7 @@ def verify_predictions(path: str | pathlib.Path, expected_sha256: str) -> bool:
     p = pathlib.Path(path)
     if not p.exists():
         return False
-    digest = hashlib.sha256(p.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(p.read_bytes()).hexdigest()
     return digest == expected_sha256
 
 
