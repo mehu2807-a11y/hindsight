@@ -1,0 +1,155 @@
+{
+  "split": "dev",
+  "arm": "B3F",
+  "drugs": [
+    "PARATHYROID HORMONE",
+    "PANOBINOSTAT LACTATE",
+    "DINUTUXIMAB"
+  ],
+  "as_of": "2016-03-31",
+  "config_sha256": "9c39484fe511752712e7236b8ab156bcd0c2f0f586d2bfb887f7a6700bd5dd3e",
+  "configured_judge_model": "gemini-3.1-flash-lite",
+  "served_models": [
+    "gemini-3.1-flash-lite"
+  ],
+  "n_replays": 3,
+  "n_dossiers": 21,
+  "llm_calls_live": 65,
+  "llm_cache_hits": 32,
+  "llm_errors": 0,
+  "total_tokens": 106190,
+  "total_cost_usd": 0.049175,
+  "total_wall_clock_s": 318.88,
+  "role_attempts": {
+    "advocate": 21,
+    "judge": 21,
+    "label": 21,
+    "literature": 21,
+    "mechanism": 21,
+    "skeptic": 21,
+    "triage": 3
+  },
+  "role_failures": {},
+  "role_failure_rates": {
+    "advocate": 0.0,
+    "judge": 0.0,
+    "label": 0.0,
+    "literature": 0.0,
+    "mechanism": 0.0,
+    "skeptic": 0.0,
+    "triage": 0.0
+  },
+  "ordering_violations": [],
+  "binding_predictions": {
+    "commitments_total": 34,
+    "failed_count": 3,
+    "survived_count": 8,
+    "not_evaluable_count": 23,
+    "override_attempt_count": 3,
+    "commitment_failure_rate": {
+      "rate": 0.2727,
+      "numerator": 3,
+      "denominator": 11,
+      "ci_95": [
+        0.0,
+        0.6
+      ]
+    },
+    "override_rate": {
+      "rate": 1.0,
+      "numerator": 3,
+      "denominator": 3,
+      "ci_95": [
+        1.0,
+        1.0
+      ]
+    },
+    "verdicts_changed_by_enforcement": {
+      "rate": 0.1429,
+      "numerator": 3,
+      "denominator": 21,
+      "ci_95": [
+        0.0,
+        0.3
+      ]
+    },
+    "false_alarms_removed": null,
+    "true_signals_lost": null
+  },
+  "run_ids": [
+    "eval_c00ee930561593d51305bc48",
+    "eval_4812f7f4e8cdd3db0ad3daae",
+    "eval_5e005b5500d521c5d0511847"
+  ],
+  "per_drug": [
+    {
+      "run_id": "eval_c00ee930561593d51305bc48",
+      "drug": "PARATHYROID HORMONE",
+      "as_of": "2016-03-31",
+      "wall_clock_s": 148.16,
+      "status": "completed",
+      "commitments_made": 15,
+      "commitments_failed": 0,
+      "commitments_survived": 6,
+      "commitments_not_evaluable": 9,
+      "override_attempts": 0,
+      "verdicts_changed": 0,
+      "skeptic_failed_count": 0,
+      "advocate_failed_count": 0,
+      "judge_failed_count": 0,
+      "model_stats": {
+        "total_calls": 30,
+        "total_tokens": 46298,
+        "total_cost_usd": 0.021287,
+        "cache_hits": 15,
+        "errors": 0
+      }
+    },
+    {
+      "run_id": "eval_4812f7f4e8cdd3db0ad3daae",
+      "drug": "PANOBINOSTAT LACTATE",
+      "as_of": "2016-03-31",
+      "wall_clock_s": 148.36,
+      "status": "completed",
+      "commitments_made": 17,
+      "commitments_failed": 3,
+      "commitments_survived": 2,
+      "commitments_not_evaluable": 12,
+      "override_attempts": 3,
+      "verdicts_changed": 3,
+      "skeptic_failed_count": 0,
+      "advocate_failed_count": 0,
+      "judge_failed_count": 0,
+      "model_stats": {
+        "total_calls": 32,
+        "total_tokens": 54920,
+        "total_cost_usd": 0.025538999999999985,
+        "cache_hits": 14,
+        "errors": 0
+      }
+    },
+    {
+      "run_id": "eval_5e005b5500d521c5d0511847",
+      "drug": "DINUTUXIMAB",
+      "as_of": "2016-03-31",
+      "wall_clock_s": 12.89,
+      "status": "completed",
+      "commitments_made": 2,
+      "commitments_failed": 0,
+      "commitments_survived": 0,
+      "commitments_not_evaluable": 2,
+      "override_attempts": 0,
+      "verdicts_changed": 0,
+      "skeptic_failed_count": 0,
+      "advocate_failed_count": 0,
+      "judge_failed_count": 0,
+      "model_stats": {
+        "total_calls": 3,
+        "total_tokens": 4972,
+        "total_cost_usd": 0.002348999999999997,
+        "cache_hits": 3,
+        "errors": 0
+      }
+    }
+  ]
+}
