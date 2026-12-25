@@ -1,0 +1,558 @@
+"""Durable step journal: runs, steps, leases, SKIP LOCKED claiming, traces, dossiers."""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import sqlalchemy as sa
+from opentelemetry import trace
+from sqlalchemy import text
+
+tracer = trace.get_tracer("hindsight.orchestrator")
+
+
+@dataclass
+class StepRecord:
+    id: int
+    run_id: str
+    step_name: str
+    input_hash: str
+    status: str
+    attempt: int
+    lease_expiry: float | None
+    output: str | None
+    error: str | None
+    model_id: str
+    tokens: int
+    cost: float
+    timing_ms: int
+    cache_hit: bool
+    verifier_passed: bool
+    verifier_failures: list[str]
+
+
+class StepJournal:
+    def __init__(self, engine: sa.Engine):
+        self.engine = engine
+        self._is_postgres = engine.dialect.name.startswith("postgres")
+        self._init_schema()
+
+    def _init_schema(self) -> None:
+        pk_col = "SERIAL PRIMARY KEY" if self._is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        with self.engine.begin() as conn:
+            if not self._is_postgres and ":memory:" not in str(self.engine.url):
+                conn.execute(text("PRAGMA journal_mode=WAL"))
+                conn.execute(text("PRAGMA synchronous=NORMAL"))
+                conn.execute(text("PRAGMA busy_timeout=5000"))
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS runs (
+                        id TEXT PRIMARY KEY,
+                        status TEXT DEFAULT 'running',
+                        created_at REAL,
+                        updated_at REAL,
+                        budget_tokens INTEGER,
+                        budget_cost_usd REAL,
+                        as_of TEXT,
+                        arm TEXT DEFAULT 'B3',
+                        result TEXT
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    f"""
+                    CREATE TABLE IF NOT EXISTS steps (
+                        id {pk_col},
+                        run_id TEXT,
+                        step_name TEXT,
+                        input_hash TEXT,
+                        status TEXT DEFAULT 'pending',
+                        attempt INTEGER DEFAULT 0,
+                        lease_expiry REAL,
+                        output TEXT,
+                        error TEXT,
+                        model_id TEXT DEFAULT '',
+                        tokens INTEGER DEFAULT 0,
+                        cost REAL DEFAULT 0,
+                        timing_ms INTEGER DEFAULT 0,
+                        cache_hit INTEGER DEFAULT 0,
+                        verifier_passed INTEGER DEFAULT 1,
+                        verifier_failures TEXT DEFAULT '[]',
+                        created_at REAL,
+                        updated_at REAL,
+                        UNIQUE(run_id, step_name, input_hash)
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS dossiers (
+                        dossier_id TEXT PRIMARY KEY,
+                        run_id TEXT,
+                        drug TEXT,
+                        event TEXT,
+                        as_of TEXT,
+                        decision TEXT,
+                        confidence TEXT,
+                        payload TEXT,
+                        created_at REAL
+                    )
+                    """
+                )
+            )
+
+    def create_run(
+        self,
+        run_id: str,
+        as_of: str,
+        budget_tokens: int,
+        budget_cost_usd: float,
+        arm: str = "B3",
+    ) -> None:
+        now = time.time()
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO runs "
+                    "(id, status, created_at, updated_at, budget_tokens, "
+                    "budget_cost_usd, as_of, arm) "
+                    "VALUES (:id, 'running', :now, :now, :bt, :bc, :asof, :arm) "
+                    "ON CONFLICT (id) DO NOTHING"
+                ),
+                {
+                    "id": run_id,
+                    "now": now,
+                    "bt": budget_tokens,
+                    "bc": budget_cost_usd,
+                    "asof": as_of,
+                    "arm": arm,
+                },
+            )
+
+    def finish_run(self, run_id: str, status: str, result: dict[str, Any] | None = None) -> None:
+        now = time.time()
+        payload = json.dumps(result or {}, default=str)
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE runs SET status = :st, result = :res, updated_at = :now WHERE id = :id"
+                ),
+                {"st": status, "res": payload, "now": now, "id": run_id},
+            )
+
+    def get_run(self, run_id: str) -> dict[str, Any] | None:
+        with self.engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT id, status, created_at, updated_at, budget_tokens, "
+                    "budget_cost_usd, as_of, arm, result FROM runs WHERE id = :id"
+                ),
+                {"id": run_id},
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "run_id": row[0],
+            "status": row[1],
+            "created_at": row[2],
+            "updated_at": row[3],
+            "budget_tokens": row[4],
+            "budget_cost_usd": row[5],
+            "as_of": row[6],
+            "arm": row[7],
+            "result": json.loads(row[8]) if row[8] else {},
+        }
+
+    def enqueue_step(self, run_id: str, step_name: str, input_hash: str) -> None:
+        now = time.time()
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO steps (
+                        run_id, step_name, input_hash, status, attempt, created_at, updated_at
+                    )
+                    VALUES (:run, :step, :ih, 'pending', 0, :now, :now)
+                    ON CONFLICT (run_id, step_name, input_hash) DO NOTHING
+                    """
+                ),
+                {"run": run_id, "step": step_name, "ih": input_hash, "now": now},
+            )
+
+    def claim_step(
+        self,
+        run_id: str,
+        step_name: str,
+        input_hash: str,
+        lease_seconds: float = 300.0,
+    ) -> int | None:
+        """Idempotently enqueue and claim a step using FOR UPDATE SKIP LOCKED on Postgres."""
+        now = time.time()
+        expiry = now + lease_seconds
+        params = {"run": run_id, "step": step_name, "ih": input_hash, "exp": expiry, "now": now}
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO steps (
+                        run_id, step_name, input_hash, status, attempt,
+                        lease_expiry, created_at, updated_at
+                    )
+                    VALUES (:run, :step, :ih, 'pending', 0, :exp, :now, :now)
+                    ON CONFLICT (run_id, step_name, input_hash) DO NOTHING
+                    """
+                ),
+                params,
+            )
+            if self._is_postgres:
+                picked = conn.execute(
+                    text(
+                        """
+                        SELECT id FROM steps
+                        WHERE run_id = :run AND step_name = :step
+                          AND input_hash = :ih AND status = 'pending'
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT 1
+                        """
+                    ),
+                    params,
+                ).fetchone()
+                if not picked:
+                    return None
+                row = conn.execute(
+                    text(
+                        """
+                        UPDATE steps
+                        SET status = 'claimed', attempt = attempt + 1,
+                            lease_expiry = :exp, updated_at = :now
+                        WHERE id = :sid
+                        RETURNING id
+                        """
+                    ),
+                    {"sid": picked[0], "exp": expiry, "now": now},
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    text(
+                        """
+                        UPDATE steps
+                        SET status = 'claimed', attempt = attempt + 1,
+                            lease_expiry = :exp, updated_at = :now
+                        WHERE run_id = :run AND step_name = :step
+                          AND input_hash = :ih AND status = 'pending'
+                        RETURNING id
+                        """
+                    ),
+                    params,
+                ).fetchone()
+        return int(row[0]) if row else None
+
+    def claim_next_pending(
+        self, run_id: str | None = None, lease_seconds: float = 300.0
+    ) -> StepRecord | None:
+        """Claim next pending (or expired-lease) step using SKIP LOCKED on Postgres."""
+        now = time.time()
+        expiry = now + lease_seconds
+        with self.engine.begin() as conn:
+            where_run = "AND run_id = :run" if run_id else ""
+            if self._is_postgres:
+                picked = conn.execute(
+                    text(
+                        f"""
+                        SELECT id FROM steps
+                        WHERE (status = 'pending' OR (status = 'claimed' AND lease_expiry < :now))
+                        {where_run}
+                        ORDER BY id ASC
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT 1
+                        """
+                    ),
+                    {"now": now, "run": run_id},
+                ).fetchone()
+            else:
+                picked = conn.execute(
+                    text(
+                        f"""
+                        SELECT id FROM steps
+                        WHERE (status = 'pending' OR (status = 'claimed' AND lease_expiry < :now))
+                        {where_run}
+                        ORDER BY id ASC
+                        LIMIT 1
+                        """
+                    ),
+                    {"now": now, "run": run_id},
+                ).fetchone()
+            if not picked:
+                return None
+            row = conn.execute(
+                text(
+                    """
+                    UPDATE steps
+                    SET status = 'claimed', attempt = attempt + 1,
+                        lease_expiry = :exp, updated_at = :now
+                    WHERE id = :sid
+                      AND (status = 'pending' OR (status = 'claimed' AND lease_expiry < :now))
+                    RETURNING id, run_id, step_name, input_hash, status, attempt, lease_expiry,
+                              output, error, model_id, tokens, cost, timing_ms, cache_hit,
+                              verifier_passed, verifier_failures
+                    """
+                ),
+                {"sid": picked[0], "exp": expiry, "now": now},
+            ).fetchone()
+        if not row:
+            return None
+        return self._row_to_record(row)
+
+    def resume_claimed(
+        self,
+        run_id: str,
+        lease_seconds: float = 300.0,
+        step_name: str | None = None,
+        input_hash: str | None = None,
+    ) -> list[int]:
+        """Reclaim steps whose lease expired (e.g., worker killed mid-step)."""
+        now = time.time()
+        clauses = ["status = 'claimed'", "lease_expiry < :now", "run_id = :run"]
+        params: dict[str, Any] = {
+            "exp": now + lease_seconds,
+            "now": now,
+            "run": run_id,
+        }
+        if step_name is not None:
+            clauses.append("step_name = :step")
+            params["step"] = step_name
+        if input_hash is not None:
+            clauses.append("input_hash = :ih")
+            params["ih"] = input_hash
+        where_sql = " AND ".join(clauses)
+        with self.engine.begin() as conn:
+            rows = conn.execute(
+                text(
+                    f"""
+                    UPDATE steps
+                    SET status = 'claimed', attempt = attempt + 1,
+                        lease_expiry = :exp, updated_at = :now
+                    WHERE {where_sql}
+                    RETURNING id
+                    """
+                ),
+                params,
+            ).fetchall()
+        return [int(r[0]) for r in rows]
+
+    def complete_step(
+        self,
+        step_id: int,
+        output: str,
+        cost: float,
+        timing_ms: int,
+        model_id: str = "",
+        tokens: int = 0,
+        cache_hit: bool = False,
+        verifier_passed: bool = True,
+        verifier_failures: list[str] | None = None,
+    ) -> None:
+        now = time.time()
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    UPDATE steps
+                    SET status='completed', output=:out, cost=:c, timing_ms=:t,
+                        model_id=:mid, tokens=:tok, cache_hit=:ch,
+                        verifier_passed=:vp, verifier_failures=:vf, updated_at=:now
+                    WHERE id=:id
+                    """
+                ),
+                {
+                    "out": output,
+                    "c": cost,
+                    "t": timing_ms,
+                    "mid": model_id,
+                    "tok": tokens,
+                    "ch": 1 if cache_hit else 0,
+                    "vp": 1 if verifier_passed else 0,
+                    "vf": json.dumps(verifier_failures or []),
+                    "now": now,
+                    "id": step_id,
+                },
+            )
+
+    def fail_step(self, step_id: int, error: str) -> None:
+        now = time.time()
+        with self.engine.begin() as conn:
+            conn.execute(
+                text("UPDATE steps SET status='failed', error=:err, updated_at=:now WHERE id=:id"),
+                {"err": error, "now": now, "id": step_id},
+            )
+
+    def step_status(self, run_id: str, step_name: str, input_hash: str) -> str | None:
+        with self.engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT status FROM steps "
+                    "WHERE run_id=:run AND step_name=:step AND input_hash=:ih"
+                ),
+                {"run": run_id, "step": step_name, "ih": input_hash},
+            ).fetchone()
+        return str(row[0]) if row else None
+
+    def get_step_output(self, run_id: str, step_name: str, input_hash: str) -> str | None:
+        with self.engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT output FROM steps "
+                    "WHERE run_id=:run AND step_name=:step AND input_hash=:ih "
+                    "AND status='completed'"
+                ),
+                {"run": run_id, "step": step_name, "ih": input_hash},
+            ).fetchone()
+        return str(row[0]) if row and row[0] is not None else None
+
+    def list_steps(self, run_id: str) -> list[StepRecord]:
+        with self.engine.begin() as conn:
+            rows = conn.execute(
+                text(
+                    """
+                    SELECT id, run_id, step_name, input_hash, status, attempt, lease_expiry,
+                           output, error, model_id, tokens, cost, timing_ms, cache_hit,
+                           verifier_passed, verifier_failures
+                    FROM steps WHERE run_id = :run ORDER BY id ASC
+                    """
+                ),
+                {"run": run_id},
+            ).fetchall()
+        return [self._row_to_record(r) for r in rows]
+
+    def save_dossier(self, dossier: dict[str, Any], run_id: str) -> None:
+        judge = dossier.get("judge") or dossier.get("sections", {}).get("judge") or {}
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO dossiers (
+                        dossier_id, run_id, drug, event, as_of,
+                        decision, confidence, payload, created_at
+                    )
+                    VALUES (:did, :rid, :drug, :ev, :asof, :dec, :conf, :pay, :now)
+                    ON CONFLICT (dossier_id)
+                    DO UPDATE SET payload = :pay, decision = :dec, confidence = :conf
+                    """
+                ),
+                {
+                    "did": dossier.get("dossier_id", ""),
+                    "rid": run_id,
+                    "drug": dossier.get("drug", ""),
+                    "ev": dossier.get("event", ""),
+                    "asof": dossier.get("as_of", ""),
+                    "dec": dossier.get("decision") or judge.get("decision", "MONITOR"),
+                    "conf": dossier.get("confidence") or judge.get("confidence", "low"),
+                    "pay": json.dumps(dossier, default=str),
+                    "now": time.time(),
+                },
+            )
+
+    def get_dossier(self, dossier_id: str) -> dict[str, Any] | None:
+        with self.engine.begin() as conn:
+            row = conn.execute(
+                text("SELECT payload FROM dossiers WHERE dossier_id = :did"),
+                {"did": dossier_id},
+            ).fetchone()
+        if not row or not row[0]:
+            return None
+        loaded = json.loads(str(row[0]))
+        return loaded if isinstance(loaded, dict) else None
+
+    def list_dossiers(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        drug: str | None = None,
+        decision: str | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        clauses: list[str] = []
+        params: dict[str, Any] = {"lim": limit, "off": offset}
+        if drug:
+            clauses.append("UPPER(drug) = :drug")
+            params["drug"] = drug.strip().upper()
+        if decision:
+            clauses.append("UPPER(decision) = :dec")
+            params["dec"] = decision.strip().upper()
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.engine.begin() as conn:
+            total_row = conn.execute(
+                text(f"SELECT COUNT(*) FROM dossiers {where_sql}"), params
+            ).fetchone()
+            total = int(total_row[0]) if total_row else 0
+            rows = conn.execute(
+                text(
+                    f"SELECT payload FROM dossiers {where_sql} "
+                    "ORDER BY created_at DESC LIMIT :lim OFFSET :off"
+                ),
+                params,
+            ).fetchall()
+        items = [json.loads(str(r[0])) for r in rows if r and r[0]]
+        return items, total
+
+    def list_runs(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        with self.engine.begin() as conn:
+            total_row = conn.execute(text("SELECT COUNT(*) FROM runs")).fetchone()
+            total = int(total_row[0]) if total_row else 0
+            rows = conn.execute(
+                text(
+                    "SELECT id, status, created_at, updated_at, budget_tokens, "
+                    "budget_cost_usd, as_of, arm FROM runs "
+                    "ORDER BY created_at DESC LIMIT :lim OFFSET :off"
+                ),
+                {"lim": limit, "off": offset},
+            ).fetchall()
+        runs = [
+            {
+                "run_id": str(r[0]),
+                "status": str(r[1]),
+                "created_at": r[2],
+                "updated_at": r[3],
+                "budget_tokens": r[4],
+                "budget_cost_usd": r[5],
+                "as_of": r[6],
+                "arm": r[7],
+            }
+            for r in rows
+        ]
+        return runs, total
+
+    @staticmethod
+    def _row_to_record(row: Any) -> StepRecord:
+        return StepRecord(
+            id=int(row[0]),
+            run_id=str(row[1]),
+            step_name=str(row[2]),
+            input_hash=str(row[3]),
+            status=str(row[4]),
+            attempt=int(row[5] or 0),
+            lease_expiry=float(row[6]) if row[6] is not None else None,
+            output=str(row[7]) if row[7] is not None else None,
+            error=str(row[8]) if row[8] is not None else None,
+            model_id=str(row[9] or ""),
+            tokens=int(row[10] or 0),
+            cost=float(row[11] or 0.0),
+            timing_ms=int(row[12] or 0),
+            cache_hit=bool(row[13]),
+            verifier_passed=bool(row[14] if row[14] is not None else 1),
+            verifier_failures=json.loads(str(row[15])) if row[15] else [],
+        )
+
+
+__all__ = ["StepJournal", "StepRecord", "tracer"]

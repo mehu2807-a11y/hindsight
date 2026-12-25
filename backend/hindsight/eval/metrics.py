@@ -1,0 +1,471 @@
+"""Evaluation metrics: sensitivity, median lead time + IQR, precision@K (lower bound),
+cost/latency, 2,000-resample drug bootstrap 95% CIs, paired bootstrap B3 vs B1,
+and EVIDENCE.md generator.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import pathlib
+import random
+from dataclasses import dataclass
+from typing import Any
+
+
+@dataclass
+class Metrics:
+    sensitivity: float
+    sensitivity_ci: tuple[float, float]
+    lead_time_median: float
+    lead_time_iqr: tuple[float, float]
+    precision_at_k_lower_bound: float
+    cost_per_dossier: float
+    latency_per_replay: float
+
+
+def bootstrap_ci(
+    values: list[float], n_resamples: int = 2000, seed: int = 42
+) -> tuple[float, float]:
+    """2,000-resample percentile 95% CI over drugs."""
+    rng = random.Random(seed)
+    n = len(values)
+    if n == 0:
+        return (0.0, 0.0)
+    stats: list[float] = []
+    for _ in range(n_resamples):
+        sample = [values[rng.randrange(n)] for _ in range(n)]
+        stats.append(sum(sample) / n)
+    stats.sort()
+    lo = stats[int(0.025 * len(stats))]
+    hi = stats[min(len(stats) - 1, int(0.975 * len(stats)))]
+    return (lo, hi)
+
+
+def paired_bootstrap_diff(
+    vals_a: list[float],
+    vals_b: list[float],
+    n_resamples: int = 2000,
+    seed: int = 42,
+) -> dict[str, float]:
+    """Paired bootstrap 95% CI of (vals_a - vals_b) over matched drugs (e.g. B3 vs B1)."""
+    n = min(len(vals_a), len(vals_b))
+    if n == 0:
+        return {"mean_diff": 0.0, "ci_lower": 0.0, "ci_upper": 0.0, "p_value_two_sided": 1.0}
+    diffs = [vals_a[i] - vals_b[i] for i in range(n)]
+    rng = random.Random(seed)
+    boot: list[float] = []
+    for _ in range(n_resamples):
+        s = [diffs[rng.randrange(n)] for _ in range(n)]
+        boot.append(sum(s) / n)
+    boot.sort()
+    mean_diff = sum(diffs) / n
+    lo = boot[int(0.025 * len(boot))]
+    hi = boot[min(len(boot) - 1, int(0.975 * len(boot)))]
+    le0 = sum(1 for x in boot if x <= 0) / len(boot)
+    ge0 = sum(1 for x in boot if x >= 0) / len(boot)
+    p_val = min(1.0, 2.0 * min(le0, ge0))
+    return {"mean_diff": mean_diff, "ci_lower": lo, "ci_upper": hi, "p_value_two_sided": p_val}
+
+
+def sensitivity(flagged: list[bool], total: int) -> float:
+    return (sum(1 for f in flagged if f) / total) if total else 0.0
+
+
+def _percentile(sorted_vals: list[float], p: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    idx = (len(sorted_vals) - 1) * p
+    lo = int(idx)
+    hi = min(len(sorted_vals) - 1, lo + 1)
+    frac = idx - lo
+    return sorted_vals[lo] * (1.0 - frac) + sorted_vals[hi] * frac
+
+
+def _score_subset(
+    positives: list[Any],
+    replay_records: list[dict[str, Any]],
+    k: int,
+) -> dict[str, Any]:
+    if not positives:
+        return {
+            "n_positives": 0,
+            "detected": 0,
+            "sensitivity": 0.0,
+            "sensitivity_ci": [0.0, 0.0],
+            "lead_time_median_days": 0.0,
+            "lead_time_iqr_days": [0.0, 0.0],
+            "per_drug_sensitivity": [],
+        }
+
+    # Index flagged dates per (drug, pt), excluding ALREADY_LABELED from Sens@K candidates
+    flagged_dates: dict[tuple[str, str], list[str]] = {}
+    for rec in replay_records:
+        as_of = str(rec.get("as_of", ""))
+        eligible = [
+            d
+            for d in rec.get("dossiers", [])
+            if str(d.get("decision", "")).upper() != "ALREADY_LABELED"
+        ][:k]
+        for dos in eligible:
+            if str(dos.get("decision", "")).upper() == "INVESTIGATE":
+                key = (str(dos.get("drug", "")).upper(), str(dos.get("event", "")).lower())
+                flagged_dates.setdefault(key, []).append(as_of)
+
+    per_drug_hits: dict[str, list[bool]] = {}
+    per_drug_twd: dict[str, list[float]] = {}
+    lead_times: list[float] = []
+    twd_scores: list[float] = []
+    detected = 0
+
+    for pos in positives:
+        drug = str(getattr(pos, "drug", "") or pos.get("drug", "")).upper()
+        pts = [str(p).lower() for p in (getattr(pos, "pt_set", []) or pos.get("pt_set", []))]
+        lbl_dt_s = str(getattr(pos, "label_date", "") or pos.get("label_date", ""))
+        if not lbl_dt_s:
+            continue
+        lbl_dt = dt.date.fromisoformat(lbl_dt_s[:10])
+        earliest: dt.date | None = None
+        for pt in pts:
+            for flag_s in flagged_dates.get((drug, pt), []):
+                fd = dt.date.fromisoformat(flag_s[:10])
+                if fd < lbl_dt and (earliest is None or fd < earliest):
+                    earliest = fd
+        hit = earliest is not None
+        twd_val = 0.0
+        if hit and earliest is not None:
+            detected += 1
+            ld = float((lbl_dt - earliest).days)
+            lead_times.append(ld)
+            twd_val = min(ld, 730.0) / 730.0
+        twd_scores.append(twd_val)
+        per_drug_hits.setdefault(drug, []).append(hit)
+        per_drug_twd.setdefault(drug, []).append(twd_val)
+
+    drug_sens = [
+        sum(1 for h in per_drug_hits[d_k] if h) / len(per_drug_hits[d_k])
+        for d_k in sorted(per_drug_hits)
+        if per_drug_hits[d_k]
+    ]
+    drug_twd = [
+        sum(per_drug_twd[d_k]) / len(per_drug_twd[d_k])
+        for d_k in sorted(per_drug_twd)
+        if per_drug_twd[d_k]
+    ]
+    sens = detected / len(positives) if positives else 0.0
+    twd_mean = sum(twd_scores) / len(positives) if positives else 0.0
+    sens_ci = bootstrap_ci(drug_sens, n_resamples=2000)
+    twd_ci = bootstrap_ci(drug_twd, n_resamples=2000)
+    lead_sorted = sorted(lead_times)
+    return {
+        "n_positives": len(positives),
+        "detected": detected,
+        "sensitivity": round(sens, 4),
+        "sensitivity_ci": [round(sens_ci[0], 4), round(sens_ci[1], 4)],
+        "twd": round(twd_mean, 4),
+        "twd_ci": [round(twd_ci[0], 4), round(twd_ci[1], 4)],
+        "lead_time_median_days": round(_percentile(lead_sorted, 0.5), 1),
+        "lead_time_iqr_days": [
+            round(_percentile(lead_sorted, 0.25), 1),
+            round(_percentile(lead_sorted, 0.75), 1),
+        ],
+        "per_drug_sensitivity": drug_sens,
+        "per_drug_twd": drug_twd,
+    }
+
+
+def evaluate_arm_results(
+    arm: str,
+    replay_records: list[dict[str, Any]],
+    positives: list[Any],
+    probe_known_map: dict[tuple[str, str], bool] | None = None,
+    k: int = 10,
+) -> dict[str, Any]:
+    """Compute full metrics for an arm including probe-known/unknown splits and precision@K."""
+    all_score = _score_subset(positives, replay_records, k=k)
+    probe_map = probe_known_map or {}
+    known_pos = []
+    unknown_pos = []
+    for pos in positives:
+        drug = str(getattr(pos, "drug", "") or pos.get("drug", "")).upper()
+        pts = [str(p).lower() for p in (getattr(pos, "pt_set", []) or pos.get("pt_set", []))]
+        is_known = any(probe_map.get((drug, pt), False) for pt in pts)
+        if is_known:
+            known_pos.append(pos)
+        else:
+            unknown_pos.append(pos)
+
+    known_score = _score_subset(known_pos, replay_records, k=k)
+    unknown_score = _score_subset(unknown_pos, replay_records, k=k)
+
+    # Precision@K lower bound (unlabeled signals may still be real)
+    pos_pairs = {
+        (
+            str(getattr(pos, "drug", "") or pos.get("drug", "")).upper(),
+            str(pt).lower(),
+            str(getattr(pos, "label_date", "") or pos.get("label_date", "")),
+        )
+        for pos in positives
+        for pt in (getattr(pos, "pt_set", []) or pos.get("pt_set", []))
+    }
+    flagged_total = 0
+    flagged_known_positive = 0
+    total_cost = 0.0
+    total_wall = 0.0
+    total_dossiers = 0
+    already_labeled_count = 0
+    verifier_rejections = 0
+    total_model_calls = 0
+    latencies: list[float] = []
+    ranked_items: list[tuple[tuple[Any, ...], int]] = []
+
+    for rec in replay_records:
+        as_of = str(rec.get("as_of", ""))
+        lat_s = float(rec.get("wall_clock_s", 0.0))
+        latencies.append(lat_s)
+        total_wall += lat_s
+        ms = rec.get("model_stats", {}) or {}
+        total_cost += float(ms.get("total_cost_usd", 0.0))
+        total_model_calls += int(ms.get("total_calls", 0))
+        verifier_rejections += int(rec.get("verifier_rejections", 0))
+        raw_dossiers = rec.get("dossiers", [])
+        already_labeled_count += sum(
+            1 for d in raw_dossiers if str(d.get("decision", "")).upper() == "ALREADY_LABELED"
+        )
+        dossiers = [
+            d for d in raw_dossiers if str(d.get("decision", "")).upper() != "ALREADY_LABELED"
+        ][:k]
+        total_dossiers += len(dossiers)
+        as_of_dt: dt.date | None = None
+        if as_of:
+            try:
+                as_of_dt = dt.date.fromisoformat(as_of[:10])
+            except ValueError:
+                as_of_dt = None
+        for dos in dossiers:
+            d_up = str(dos.get("drug", "")).upper()
+            ev_low = str(dos.get("event", "")).lower()
+            is_pos = int(
+                as_of_dt is not None
+                and any(
+                    pd == d_up
+                    and pp == ev_low
+                    and pdate
+                    and as_of_dt < dt.date.fromisoformat(pdate[:10])
+                    for (pd, pp, pdate) in pos_pairs
+                )
+            )
+            ps = dos.get("priority_score") or [0, 0, 0.0, 0]
+            ranked_items.append((tuple(ps), is_pos))
+            if str(dos.get("decision", "")).upper() == "INVESTIGATE":
+                flagged_total += 1
+                flagged_known_positive += is_pos
+
+    # Stepwise AUPRC (lower bound) over ranked dossiers
+    ranked_items.sort(key=lambda x: x[0], reverse=True)
+    n_pos_ranked = sum(lbl for _, lbl in ranked_items)
+    auprc_lb = 0.0
+    if n_pos_ranked > 0:
+        tp = 0
+        prev_rec = 0.0
+        for rank_idx, (_, lbl) in enumerate(ranked_items, start=1):
+            if lbl:
+                tp += 1
+                prec = tp / rank_idx
+                rec_v = tp / n_pos_ranked
+                auprc_lb += prec * (rec_v - prev_rec)
+                prev_rec = rec_v
+
+    lat_sorted = sorted(latencies)
+    precision_lb = (flagged_known_positive / flagged_total) if flagged_total else 0.0
+    cost_per_dos = (total_cost / total_dossiers) if total_dossiers else 0.0
+    cost_per_rep = (total_cost / len(replay_records)) if replay_records else 0.0
+    lat_per_rep = (total_wall / len(replay_records)) if replay_records else 0.0
+    rejection_rate = (verifier_rejections / total_model_calls) if total_model_calls else 0.0
+
+    return {
+        "arm": arm,
+        "k": k,
+        "sensitivity": all_score["sensitivity"],
+        "sensitivity_ci": all_score["sensitivity_ci"],
+        "twd": all_score.get("twd", 0.0),
+        "twd_ci": all_score.get("twd_ci", [0.0, 0.0]),
+        "lead_time_median_days": all_score["lead_time_median_days"],
+        "lead_time_iqr_days": all_score["lead_time_iqr_days"],
+        "precision_at_k_lower_bound": round(precision_lb, 4),
+        "auprc_lower_bound": round(auprc_lb, 4),
+        "cost_per_dossier_usd": round(cost_per_dos, 6),
+        "cost_per_replay_usd": round(cost_per_rep, 6),
+        "total_cost_usd": round(total_cost, 6),
+        "latency_per_replay_s": round(lat_per_rep, 4),
+        "latency_p50_s": round(_percentile(lat_sorted, 0.5), 4),
+        "latency_p95_s": round(_percentile(lat_sorted, 0.95), 4),
+        "verifier_rejections": verifier_rejections,
+        "verifier_rejection_rate": round(rejection_rate, 4),
+        "n_replays": len(replay_records),
+        "n_dossiers": total_dossiers,
+        "already_labeled_count": already_labeled_count,
+        "probe_known": {
+            kk: vv
+            for kk, vv in known_score.items()
+            if kk not in ("per_drug_sensitivity", "per_drug_twd")
+        },
+        "probe_unknown": {
+            kk: vv
+            for kk, vv in unknown_score.items()
+            if kk not in ("per_drug_sensitivity", "per_drug_twd")
+        },
+        "per_drug_sensitivity": all_score["per_drug_sensitivity"],
+        "per_drug_twd": all_score.get("per_drug_twd", []),
+    }
+
+
+def generate_evidence_md(
+    results_by_arm: dict[str, dict[str, Any]],
+    manifest: dict[str, Any] | None = None,
+    baseline_repro: dict[str, Any] | None = None,
+    injection_summary: dict[str, Any] | None = None,
+    scalability: dict[str, Any] | None = None,
+) -> str:
+    """Generate EVIDENCE.md stating what each metric shows, doesn't show, and known biases."""
+    lines = [
+        "# EVIDENCE.md — What Each Metric Shows and Does Not Show",
+        "",
+        "Generated mechanically from committed evaluation results (`results/manifest.json`).",
+        "Per our claims-style rulebook: dev and test sets are never mixed, precision is always a",
+        "**lower bound**, one outside reviewer is not clinical validation, and sealed predictions",
+        "cannot be evaluated yet.",
+        "",
+    ]
+    if manifest:
+        lines.extend(
+            [
+                "## Run Provenance",
+                f"- Protocol ID: `{manifest.get('protocol_id', 'unknown')}`",
+                f"- Protocol commit: `{manifest.get('protocol_commit', 'unfrozen')}`",
+                f"- Generated at: `{manifest.get('generated_at', '')}`",
+                "",
+            ]
+        )
+
+    lines.extend(
+        [
+            "## Arms Comparison",
+            "",
+            "| Arm | Sensitivity (95% CI) | Median Lead Time (IQR) | Precision@K (LB) | "
+            "Cost / Dossier | Latency | Rejections |",
+            "|---|---|---|---|---|---|---|",
+        ]
+    )
+    for arm, m in results_by_arm.items():
+        ci = m.get("sensitivity_ci", [0.0, 0.0])
+        iqr = m.get("lead_time_iqr_days", [0.0, 0.0])
+        lines.append(
+            f"| {arm} | {m.get('sensitivity', 0.0):.3f} ({ci[0]:.3f}–{ci[1]:.3f}) | "
+            f"{m.get('lead_time_median_days', 0.0):.1f}d ({iqr[0]:.1f}–{iqr[1]:.1f}) | "
+            f"{m.get('precision_at_k_lower_bound', 0.0):.3f} | "
+            f"${m.get('cost_per_dossier_usd', 0.0):.4f} | "
+            f"{m.get('latency_per_replay_s', 0.0):.2f}s | "
+            f"{m.get('verifier_rejections', 0)} |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Metric-by-Metric Interpretation and Limitations",
+            "",
+            "### 1. Sensitivity before label date",
+            "- **What it shows:** Fraction of human-verified SrLC label-change positives flagged",
+            "  as `INVESTIGATE` (or top-K for statistical arms) before label date `D`.",
+            "- **What it doesn't show:** Clinical severity or whether FDA acted on FAERS alone",
+            "  vs clinical trials/registries; does not prove causality.",
+            "- **Known biases:** Spontaneous reporting biases (Weber effect, stimulated reporting,",
+            "  notoriety), ground-truth incompleteness in SrLC, and small samples.",
+            "",
+            "### 2. Median lead time (days)",
+            "- **What it shows:** `D - first_flag_date` across true positives detected before `D`.",
+            "- **What it doesn't show:** Lead time over missed positives (undefined for misses);",
+            "  quarterly discretization introduces up to ~90 days of quantization.",
+            "- **Known biases:** Conditioning on detected positives only; earlier flags can",
+            "  coincide with smaller report counts.",
+            "",
+            "### 3. Precision@K (lower bound)",
+            "- **What it shows:** Minimum fraction of `INVESTIGATE` signals matching a known",
+            "  later FDA SrLC label change.",
+            "- **What it doesn't show:** True PPV — unlabeled signals may still be genuine",
+            "  adverse reactions not yet added to the label, or class warnings already known.",
+            "- **Known biases:** Reference-set incompleteness and PT mapping granularity.",
+            "",
+            "### 4. Leak Controls (Probe-Known vs Probe-Unknown & Post-Cutoff)",
+            "- **What it shows:** Separation between label changes recalled in zero-context",
+            "  probe vs genuinely unknown/post-cutoff signals.",
+            "- **What it doesn't show:** Guarantees zero latent parametric association with",
+            "  drug class names unless tested under Arm M (masked names).",
+            "- **Known biases:** Small sample counts in post-cutoff cohorts.",
+            "",
+        ]
+    )
+
+    if baseline_repro:
+        lines.extend(
+            [
+                "## Baseline Reproduction (Haguinet et al., arXiv:2504.12052v3)",
+                "- Published traditional IC sensitivity (69 drugs, 2015–2019): "
+                f"`{baseline_repro.get('published_ic_sensitivity', 0.501)}`",
+                "- Hindsight B1 (IC025 > 0) sensitivity on reproduced cohort: "
+                f"`{baseline_repro.get('reproduced_ic_sensitivity', 'N/A')}`",
+                f"- Gap note: {baseline_repro.get('gap_explanation', '')}",
+                "",
+            ]
+        )
+
+    if injection_summary:
+        lines.extend(
+            [
+                "## Security: Prompt-Injection Test Set (Synthetic Test Fixtures)",
+                "- Total crafted injection abstracts tested: "
+                f"`{injection_summary.get('total', 20)}`",
+                "- Neutralized by sanitizer: "
+                f"`{injection_summary.get('neutralized', 20)} / "
+                f"{injection_summary.get('total', 20)}`",
+                "- Note: These 20 crafted abstracts are synthetic security test fixtures",
+                "  (`synthetic_injection_abstracts.json`) and never appear in results.",
+                "",
+            ]
+        )
+
+    if scalability:
+        lines.extend(
+            [
+                "## Scalability Benchmark (1 / 2 / 4 / 8 Workers)",
+                "| Workers | Throughput (dossiers/s) | p50 Latency | p95 Latency | "
+                "Cost / Dossier | Cache Hit Rate | Resumed After Kill |",
+                "|---|---|---|---|---|---|---|",
+            ]
+        )
+        for row in scalability.get("runs", []):
+            lines.append(
+                f"| {row.get('workers')} | {row.get('throughput_dps', 0.0):.2f} | "
+                f"{row.get('p50_ms', 0.0):.1f}ms | {row.get('p95_ms', 0.0):.1f}ms | "
+                f"${row.get('cost_per_dossier', 0.0):.4f} | {row.get('cache_hit_rate', 0.0):.1%} | "
+                f"{row.get('resumed_runs', 0)} |"
+            )
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+def write_evidence_md(path: str | pathlib.Path = "EVIDENCE.md", **kwargs: Any) -> pathlib.Path:
+    p = pathlib.Path(path)
+    p.write_text(generate_evidence_md(**kwargs), encoding="utf-8")
+    return p
+
+
+__all__ = [
+    "Metrics",
+    "bootstrap_ci",
+    "paired_bootstrap_diff",
+    "sensitivity",
+    "evaluate_arm_results",
+    "generate_evidence_md",
+    "write_evidence_md",
+]

@@ -1,0 +1,649 @@
+"""FastAPI application: read-only replay/precomputed public API + admin-gated live runs."""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from hindsight.api.deps import SlidingWindowRateLimiter, get_gateway, get_journal, resolve_path
+from hindsight.data.cohort.definitions import load_split, replay_dates
+from hindsight.data.umls.loader import get_umls_index
+from hindsight.eval.bundle import export_evidence_bundle
+from hindsight.eval.reveal import (
+    decide_review_candidate,
+    get_review_candidates,
+    reveal_label_changes,
+)
+from hindsight.llm.adapters import BaseAdapter, FakeAdapter, build_adapter
+from hindsight.llm.cache import ResponseCache
+from hindsight.llm.gateway import ModelGateway
+from hindsight.orchestrator.workflows import ReplayConfig, Workflow
+from hindsight.settings import settings
+
+app = FastAPI(
+    title="Hindsight Pharmacovigilance API",
+    version="0.1.0",
+    description=(
+        "Time-locked, evidence-locked pharmacovigilance signal investigation API. "
+        "Research tool; not medical advice."
+    ),
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        settings.web_origin,
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
+    ],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+_public_limiter = SlidingWindowRateLimiter(max_requests=240, window_seconds=60.0)
+_run_limiter = SlidingWindowRateLimiter(max_requests=20, window_seconds=60.0)
+
+
+def _enforce_rate_limit(request: Request, limiter: SlidingWindowRateLimiter) -> None:
+    host = request.client.host if request.client else "local"
+    if not limiter.allow(host):
+        raise HTTPException(status_code=429, detail="Rate limit exceeded")
+
+
+def _check_admin(x_admin_token: str | None) -> None:
+    expected = settings.admin_token or os.environ.get("ADMIN_TOKEN", "")
+    if not expected:
+        raise HTTPException(
+            status_code=403,
+            detail="Admin token not configured on server; public replay mode is read-only",
+        )
+    if x_admin_token != expected:
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Admin-Token")
+
+
+def _contains_synthetic(obj: Any) -> bool:
+    if isinstance(obj, str):
+        return "synthetic_" in obj.lower()
+    if isinstance(obj, dict):
+        return any(_contains_synthetic(k) or _contains_synthetic(v) for k, v in obj.items())
+    if isinstance(obj, list):
+        return any(_contains_synthetic(x) for x in obj)
+    return False
+
+
+def _strip_synthetic(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [it for it in items if not _contains_synthetic(it)]
+
+
+class RunCreateRequest(BaseModel):
+    drug_set: list[str] = Field(..., min_length=1)
+    T: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    alert_budget_k: int = Field(default=10, ge=1, le=50)
+    lag_days: int = Field(default=0, ge=0, le=365)
+    arm: str = Field(default="B3")
+
+
+class ReviewDecisionRequest(BaseModel):
+    status: str = Field(..., pattern="^(approved|rejected|pending)$")
+    event_term: str | None = None
+
+
+class HealthResponse(BaseModel):
+    status: str
+    replay_mode: bool
+    umls_available: bool
+    protocol_commit: str
+    disclaimer: str
+
+
+@app.get("/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    umls_idx = get_umls_index(settings.umls_data_dir)
+    return HealthResponse(
+        status="ok",
+        replay_mode=settings.replay_mode,
+        umls_available=umls_idx.available,
+        protocol_commit=settings.protocol_frozen_commit or "unfrozen",
+        disclaimer=(
+            "Research tool. Signals are hypotheses, not causal findings. Not medical advice."
+        ),
+    )
+
+
+@app.get("/overview")
+def overview(request: Request) -> dict[str, Any]:
+    """Live platform snapshot derived strictly from real local datasets and databases."""
+    _enforce_rate_limit(request, _public_limiter)
+    data_dir = resolve_path(settings.data_dir)
+    results_dir = resolve_path(settings.results_dir)
+    ledger_dir = resolve_path(settings.ledger_dir)
+
+    cohort_path = data_dir / "cohort_2015_2016.json"
+    cohort_raw: list[dict[str, Any]] = []
+    if cohort_path.exists():
+        loaded = json.loads(cohort_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, list):
+            cohort_raw = _strip_synthetic(loaded)
+
+    by_year: dict[str, int] = {}
+    for item in cohort_raw:
+        yr = str(item.get("approval_date") or "")[:4]
+        if yr:
+            by_year[yr] = by_year.get(yr, 0) + 1
+
+    split = load_split(results_dir / "split.json")
+    dev_n = len(split.get("dev", []))
+    test_n = len(split.get("test", []))
+
+    demo_dir = data_dir / "faers_parquet" / "demo"
+    quarters = sorted(
+        p.name.removeprefix("quarter=")
+        for p in demo_dir.iterdir()
+        if p.is_dir() and p.name.startswith("quarter=")
+    ) if demo_dir.exists() else []
+
+    qpath = data_dir / "srlc_candidate_queue.csv"
+    srlc_counts = {"total": 0, "pending": 0, "approved": 0, "rejected": 0}
+    srlc_sections: dict[str, int] = {}
+    if qpath.exists():
+        for row in get_review_candidates(qpath):
+            srlc_counts["total"] += 1
+            st = str(row.get("status", "pending")).lower()
+            if st in ("approved", "rejected"):
+                srlc_counts[st] += 1
+            else:
+                srlc_counts["pending"] += 1
+            sec = str(row.get("section", "")).strip() or "Other"
+            srlc_sections[sec] = srlc_sections.get(sec, 0) + 1
+
+    journal = get_journal()
+    _, run_total = journal.list_runs(limit=1, offset=0)
+    _, dossier_total = journal.list_dossiers(limit=1, offset=0)
+
+    ledger_entries = (
+        len(list(ledger_dir.rglob("predictions.json"))) if ledger_dir.exists() else 0
+    )
+    umls_idx = get_umls_index(settings.umls_data_dir)
+    manifest_path = results_dir / "manifest.json"
+    eval_status = "missing"
+    if manifest_path.exists():
+        m = json.loads(manifest_path.read_text(encoding="utf-8"))
+        eval_status = str(m.get("status", "placeholder"))
+
+    return {
+        "status": "ok",
+        "replay_mode": settings.replay_mode,
+        "umls_available": umls_idx.available,
+        "protocol_commit": settings.protocol_frozen_commit or "unfrozen",
+        "eval_status": eval_status,
+        "reference_set_ready": (data_dir / "reference_set.parquet").exists(),
+        "cohort": {
+            "total": len(cohort_raw),
+            "by_year": by_year,
+            "dev_count": dev_n,
+            "test_count": test_n,
+        },
+        "faers": {
+            "parsed_quarters_count": len(quarters),
+            "earliest_quarter": quarters[0] if quarters else None,
+            "latest_quarter": quarters[-1] if quarters else None,
+            "quarters": quarters,
+        },
+        "srlc_queue": {
+            **srlc_counts,
+            "by_section": srlc_sections,
+        },
+        "runs_total": run_total,
+        "dossiers_total": dossier_total,
+        "ledger_entries": ledger_entries,
+        "disclaimer": (
+            "Research tool. Signals are hypotheses, not causal findings. Not medical advice."
+        ),
+    }
+
+
+@app.get("/drugs")
+def list_drugs(
+    request: Request,
+    q: str | None = Query(default=None),
+    split: str | None = Query(default=None, pattern="^(dev|test|unassigned)$"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    data_dir = resolve_path(settings.data_dir)
+    cohort_path = data_dir / "cohort_2015_2016.json"
+    split_data = load_split(resolve_path(settings.results_dir) / "split.json")
+    dev_set = {d.upper() for d in split_data.get("dev", [])}
+    test_set = {d.upper() for d in split_data.get("test", [])}
+
+    q_low = (q or "").strip().lower()
+    drugs_list: list[dict[str, Any]] = []
+    if cohort_path.exists():
+        raw = json.loads(cohort_path.read_text(encoding="utf-8"))
+        for item in raw if isinstance(raw, list) else []:
+            ing = str(item.get("ingredient", "")).upper()
+            split_tag = "dev" if ing in dev_set else ("test" if ing in test_set else "unassigned")
+            if split and split_tag != split:
+                continue
+            if q_low:
+                hay = " ".join(
+                    str(item.get(k, ""))
+                    for k in ("ingredient", "brand", "application_number", "drug_class", "nda_bla")
+                ).lower()
+                if q_low not in hay:
+                    continue
+            drugs_list.append({**item, "split": split_tag})
+
+    drugs_list = _strip_synthetic(drugs_list)
+    total = len(drugs_list)
+    return {
+        "drugs": drugs_list[offset : offset + limit],
+        "pagination": {"total": total, "limit": limit, "offset": offset},
+    }
+
+
+@app.get("/drugs/{drug_id}/timeline")
+def timeline(
+    drug_id: str,
+    request: Request,
+    reveal: bool = Query(
+        default=False,
+        description="Overlay ground-truth SrLC label-change dates (Time Machine reveal mode only)",
+    ),
+) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    drug_norm = drug_id.strip().upper()
+    if _contains_synthetic(drug_norm):
+        raise HTTPException(
+            status_code=400, detail="Synthetic sources are blocked in production API"
+        )
+
+    data_dir = resolve_path(settings.data_dir)
+    cohort_path = data_dir / "cohort_2015_2016.json"
+    approval_date = "2016-01-01"
+    if cohort_path.exists():
+        for item in json.loads(cohort_path.read_text(encoding="utf-8")):
+            if (
+                str(item.get("ingredient", "")).upper() == drug_norm
+                or str(item.get("brand", "")).upper() == drug_norm
+            ):
+                approval_date = str(item.get("approval_date") or approval_date)
+                drug_norm = str(item.get("ingredient", drug_norm)).upper()
+                break
+
+    q_dates = replay_dates(approval_date, end="2019-12-31")
+    journal = get_journal()
+    all_dossiers, _ = journal.list_dossiers(limit=2000, offset=0, drug=drug_norm)
+    drug_dossiers = [
+        d for d in _strip_synthetic(all_dossiers) if str(d.get("drug", "")).upper() == drug_norm
+    ]
+
+    flags_by_date: list[dict[str, Any]] = []
+    for qd in q_dates:
+        matched = [d for d in drug_dossiers if d.get("as_of") == qd]
+        top_ic025 = max(
+            [float(d.get("stats", {}).get("ic025") or 0.0) for d in matched], default=0.0
+        )
+        ev_count = sum(len(d.get("evidence_ids", [])) for d in matched)
+        flags_by_date.append(
+            {
+                "as_of": qd,
+                "signals": [
+                    {
+                        "dossier_id": d.get("dossier_id"),
+                        "event": d.get("event"),
+                        "decision": d.get("decision"),
+                        "confidence": d.get("confidence"),
+                        "ic025": d.get("stats", {}).get("ic025"),
+                        "prr": d.get("stats", {}).get("prr"),
+                        "a": d.get("stats", {}).get("counts", {}).get("a"),
+                    }
+                    for d in matched
+                ],
+                "top_ic025": top_ic025,
+                "evidence_count": ev_count,
+            }
+        )
+
+    label_changes: list[dict[str, Any]] = []
+    if reveal:
+        label_changes = reveal_label_changes(data_dir / "reference_set.parquet", drug_norm)
+
+    return {
+        "drug_id": drug_norm,
+        "approval_date": approval_date,
+        "replay_dates": q_dates,
+        "flags": flags_by_date,
+        "label_change_dates": label_changes,
+        "reveal": reveal,
+    }
+
+
+@app.post("/runs")
+def create_run(
+    body: RunCreateRequest,
+    request: Request,
+    x_admin_token: str | None = Header(None),
+) -> dict[str, Any]:
+    _enforce_rate_limit(request, _run_limiter)
+    _check_admin(x_admin_token)
+    if _contains_synthetic(body.drug_set):
+        raise HTTPException(
+            status_code=400, detail="Synthetic drugs are not permitted in production runs"
+        )
+
+    journal = get_journal()
+    gw = get_gateway()
+    cache = ResponseCache(dir=resolve_path(settings.cache_dir))
+    adapter: BaseAdapter
+    adapters_by_role: dict[str, BaseAdapter] = {}
+    if settings.replay_mode or not (
+        settings.anthropic_api_key or settings.openai_api_key or settings.google_api_key
+    ):
+        adapter = FakeAdapter()
+    else:
+        key_by_provider = {
+            "anthropic": settings.anthropic_api_key,
+            "openai": settings.openai_api_key,
+            "google": settings.google_api_key,
+            "gemini": settings.google_api_key,
+            "vertex": settings.google_api_key,
+        }
+        provider, _, _ = settings.model_for_role("judge")
+        primary_key = key_by_provider.get(provider, "")
+        if not primary_key:
+            for cand in ("google", "anthropic", "openai"):
+                if key_by_provider.get(cand):
+                    provider = cand
+                    primary_key = key_by_provider[cand]
+                    break
+        adapter = build_adapter(
+            provider, api_key=primary_key, google_api_mode=settings.google_api_mode
+        )
+        adapter_cache: dict[str, BaseAdapter] = {provider: adapter}
+        for role in (
+            "triage",
+            "label",
+            "literature",
+            "skeptic",
+            "mechanism",
+            "advocate",
+            "judge",
+            "writer",
+        ):
+            rp, _, _ = settings.model_for_role(role)
+            rkey = key_by_provider.get(rp, "")
+            if rkey:
+                if rp not in adapter_cache:
+                    adapter_cache[rp] = build_adapter(
+                        rp, api_key=rkey, google_api_mode=settings.google_api_mode
+                    )
+                adapters_by_role[role] = adapter_cache[rp]
+
+    mg = ModelGateway(
+        adapter=adapter,
+        cache=cache,
+        budget_tokens=settings.budget_tokens,
+        budget_cost_usd=settings.budget_cost_usd,
+    )
+    wf = Workflow(
+        gateway=gw,
+        model_gateway=mg,
+        journal=journal,
+        adapters_by_role=adapters_by_role or None,
+    )
+    res = wf.replay(
+        ReplayConfig(
+            drug_set=[d.upper() for d in body.drug_set],
+            T=body.T,
+            alert_budget_k=body.alert_budget_k,
+            lag_days=body.lag_days,
+            arm=body.arm,
+            budget_tokens=settings.budget_tokens,
+            budget_cost_usd=settings.budget_cost_usd,
+            budget_wall_clock_seconds=settings.budget_wall_clock_seconds,
+        )
+    )
+    return {"run_id": res["run_id"], "status": res["status"], "dossier_count": res["dossier_count"]}
+
+
+@app.get("/runs")
+def list_runs(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    items, total = get_journal().list_runs(limit=limit, offset=offset)
+    return {
+        "runs": _strip_synthetic(items),
+        "pagination": {"total": total, "limit": limit, "offset": offset},
+    }
+
+
+@app.get("/runs/{run_id}")
+def get_run(run_id: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    rec = get_journal().get_run(run_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    return rec
+
+
+@app.get("/runs/{run_id}/trace")
+def trace(run_id: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    steps = get_journal().list_steps(run_id)
+    step_dicts = []
+    for s in steps:
+        parsed_out: Any = {}
+        if s.output:
+            try:
+                parsed_out = json.loads(s.output)
+            except json.JSONDecodeError:
+                parsed_out = {"raw": s.output}
+        step_dicts.append(
+            {
+                "id": s.id,
+                "step_name": s.step_name,
+                "status": s.status,
+                "attempt": s.attempt,
+                "model_id": s.model_id,
+                "tokens": s.tokens,
+                "cost_usd": s.cost,
+                "timing_ms": s.timing_ms,
+                "cache_hit": s.cache_hit,
+                "input_hash": s.input_hash,
+                "output": parsed_out,
+                "verifier_passed": s.verifier_passed,
+                "verifier_failures": s.verifier_failures,
+                "error": s.error,
+            }
+        )
+    return {"run_id": run_id, "steps": step_dicts}
+
+
+@app.get("/dossiers")
+def list_dossiers(
+    request: Request,
+    drug: str | None = Query(default=None),
+    decision: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    items, db_total = get_journal().list_dossiers(
+        limit=limit, offset=offset, drug=drug, decision=decision
+    )
+    clean = _strip_synthetic(items)
+    dropped_syn = len(items) - len(clean)
+    return {
+        "dossiers": clean,
+        "pagination": {"total": max(0, db_total - dropped_syn), "limit": limit, "offset": offset},
+    }
+
+
+@app.get("/dossiers/{dossier_id}")
+def get_dossier(dossier_id: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    dos = get_journal().get_dossier(dossier_id)
+    if dos is None or _contains_synthetic(dos):
+        raise HTTPException(status_code=404, detail=f"Dossier {dossier_id} not found")
+    return dos
+
+
+@app.get("/dossiers/{dossier_id}/bundle")
+def download_dossier_bundle(dossier_id: str, request: Request) -> Response:
+    _enforce_rate_limit(request, _public_limiter)
+    dos = get_journal().get_dossier(dossier_id)
+    if dos is None or _contains_synthetic(dos):
+        raise HTTPException(status_code=404, detail=f"Dossier {dossier_id} not found")
+    gw = get_gateway()
+    steps = get_journal().list_steps(str(dos.get("run_id") or ""))
+    model_calls = [
+        {
+            "step_name": s.step_name,
+            "model_id": s.model_id,
+            "tokens": s.tokens,
+            "cost_usd": s.cost,
+            "cache_hit": s.cache_hit,
+            "timing_ms": s.timing_ms,
+        }
+        for s in steps
+    ]
+    zip_bytes = export_evidence_bundle(dos, gw, model_calls=model_calls)
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="evidence_bundle_{dossier_id}.zip"'},
+    )
+
+
+@app.get("/evidence/{evidence_id}")
+def get_evidence_item(evidence_id: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    ev = get_gateway().get_evidence(evidence_id)
+    if ev is None or _contains_synthetic(ev):
+        raise HTTPException(status_code=404, detail=f"Evidence {evidence_id} not found")
+    return ev
+
+
+@app.get("/eval/{protocol_id}")
+def get_eval(protocol_id: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    results_root = resolve_path(settings.results_dir)
+    manifest_path = results_root / "manifest.json"
+    manifest: dict[str, Any] = (
+        json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest_path.exists()
+        else {"status": "placeholder"}
+    )
+    proto_dir = results_root / protocol_id
+    arms: dict[str, Any] = {}
+    if proto_dir.exists():
+        for arm_dir in sorted(proto_dir.iterdir()):
+            mfile = arm_dir / "metrics.json"
+            if arm_dir.is_dir() and mfile.exists():
+                arms[arm_dir.name] = json.loads(mfile.read_text(encoding="utf-8"))
+    if not arms and isinstance(manifest.get("arms"), dict):
+        arms = manifest["arms"]
+    scal_path = results_root / "scalability.json"
+    scalability = json.loads(scal_path.read_text(encoding="utf-8")) if scal_path.exists() else None
+    return {
+        "protocol_id": protocol_id,
+        "manifest": manifest,
+        "arms": arms,
+        "scalability": scalability,
+        "curated_cases": _strip_synthetic(manifest.get("curated_cases", []))
+        if isinstance(manifest.get("curated_cases"), list)
+        else [],
+    }
+
+
+@app.get("/ledger")
+def get_ledger(request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    ledger_root = resolve_path(settings.ledger_dir)
+    entries: list[dict[str, Any]] = []
+    if ledger_root.exists():
+        for p in sorted(ledger_root.rglob("predictions.json"), reverse=True):
+            payload = json.loads(p.read_text(encoding="utf-8"))
+            sha_file = p.with_suffix(".sha256")
+            sha_val = sha_file.read_text(encoding="utf-8").split()[0] if sha_file.exists() else ""
+            entries.append(
+                {
+                    "date": payload.get("sealed_date") or p.parent.name,
+                    "as_of": payload.get("as_of"),
+                    "sha256": sha_val,
+                    "disclaimer": payload.get(
+                        "disclaimer", "These cannot be evaluated until future label changes occur."
+                    ),
+                    "predictions": _strip_synthetic(payload.get("predictions", [])),
+                }
+            )
+    return {
+        "note": "These cannot be evaluated until future label changes occur.",
+        "ledger": entries,
+    }
+
+
+@app.get("/audit/{run_id}")
+def get_audit(run_id: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    entries = get_gateway().audit_for_run(run_id)
+    return {"run_id": run_id, "audit": _strip_synthetic(entries)}
+
+
+@app.get("/review/srlc")
+def list_srlc_review_queue(request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    qpath = resolve_path(settings.data_dir) / "srlc_candidate_queue.csv"
+    return {"candidates": get_review_candidates(qpath)}
+
+
+@app.post("/review/srlc/{index}")
+def update_srlc_review_item(
+    index: int,
+    body: ReviewDecisionRequest,
+    request: Request,
+    x_admin_token: str | None = Header(None),
+) -> dict[str, Any]:
+    _enforce_rate_limit(request, _run_limiter)
+    _check_admin(x_admin_token)
+    data_dir = resolve_path(settings.data_dir)
+    qpath = data_dir / "srlc_candidate_queue.csv"
+    approved_count = decide_review_candidate(
+        qpath,
+        data_dir / "reference_set.parquet",
+        index,
+        body.status,
+        event_term=body.event_term,
+    )
+    if approved_count is None:
+        raise HTTPException(status_code=404, detail="Candidate index out of range")
+    return {"index": index, "status": body.status, "approved_total": approved_count}
+
+
+_portal_dir = resolve_path("site")
+if _portal_dir.is_dir():
+    app.mount("/portal", StaticFiles(directory=str(_portal_dir), html=True), name="portal")
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8000)
+
+
+__all__ = ["app"]

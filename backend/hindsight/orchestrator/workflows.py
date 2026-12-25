@@ -1,0 +1,1282 @@
+"""Workflows: full 10-step durable replay(drug_set, T, config)."""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import create_engine
+
+from hindsight.agents.advocate import AdvocateAgent
+from hindsight.agents.judge import JudgeAgent, priority_key
+from hindsight.agents.label import LabelAgent
+from hindsight.agents.literature import LiteratureAgent
+from hindsight.agents.mechanism import MechanismAgent
+from hindsight.agents.retrospective import RetrospectiveAgent
+from hindsight.agents.skeptic import SkepticAgent
+from hindsight.agents.triage import TriageAgent
+from hindsight.agents.writer import DossierWriterAgent
+from hindsight.core.ids import input_hash
+from hindsight.core.ids import run_id as new_run_id
+from hindsight.data.cohort.definitions import mask_drug_text
+from hindsight.data.faers.normalize import normalize_drug_text
+from hindsight.data.umls.loader import UmlsIndex, get_umls_index
+from hindsight.gateway.audit import time_lock_receipt
+from hindsight.gateway.time_lock import TimeLockGateway
+from hindsight.llm.adapters import FakeAdapter
+from hindsight.llm.gateway import ModelGateway
+from hindsight.memory.store import LessonStore
+from hindsight.orchestrator.budgets import Budget
+from hindsight.orchestrator.journal import StepJournal
+from hindsight.orchestrator.worker import StepResult, Worker
+from hindsight.profiler import features as profiler_features
+from hindsight.settings import settings
+from hindsight.stats.batch import compute_cohort_signals_with_context
+from hindsight.stats.filters import build_drug_top_indications, classify_stage_a_candidate
+from hindsight.verifier.check import Verifier
+
+
+@dataclass
+class ReplayConfig:
+    drug_set: list[str]
+    T: str
+    alert_budget_k: int = 10
+    lag_days: int = 90
+    arm: str = "B3"  # B0, B1, B2, B3, A1, A2, P, M
+    budget_tokens: int = 1_000_000
+    budget_cost_usd: float = 100.0
+    budget_wall_clock_seconds: int = 3600
+    lease_seconds: float = 300.0
+    run_id: str = ""
+    masked_id_map: dict[str, str] = field(default_factory=dict)
+    drug_classes: dict[str, str] = field(default_factory=dict)
+    # Stage A/B hyperparameters (defaults match configs/final.yaml)
+    candidate_rule: str = "union"  # evans, ic025, union, all
+    a_min: int = 3
+    ic025_threshold: float = 0.0
+    prr_threshold: float = 2.0
+    triage_pool_size: int = 50
+    drug_roles: tuple[str, ...] = ("PS", "SS")
+    cusum_h: float = 4.0
+    priority_order: str = "ic025_then_a"  # ic025_then_a, a_then_ic025
+    debate_rounds: int = 1
+    max_abstracts: int = 5
+    skeptic_severity_threshold: int = 2
+    judge_mode: str = "free"  # free, checklist
+    judge_samples: int = 1
+    judge_temperature: float = 0.0
+    # Deterministic Stage A non-ADR artefact filters (logged to gateway audit)
+    enable_stage_a_filters: bool = True
+    indication_overlap_max: float = 0.35
+    filter_product_issues: bool = True
+    filter_progression: bool = True
+    filter_indication: bool = True
+
+
+@dataclass
+class EvalConfig:
+    protocol_id: str
+    arm: str  # B0, B1, B2, B3, A1, A2, P, M
+    dev_or_test: str = "dev"
+    alert_budget_k: int = 10
+    lag_days: int = 90
+
+
+def _index_by_case(rows: list[dict[str, Any]]) -> dict[int, list[dict[str, Any]]]:
+    out: dict[int, list[dict[str, Any]]] = {}
+    for r in rows:
+        cid = r.get("caseid")
+        if cid is not None:
+            out.setdefault(int(cid), []).append(r)
+    return out
+
+
+class Workflow:
+    def __init__(
+        self,
+        gateway: TimeLockGateway | None = None,
+        model_gateway: ModelGateway | None = None,
+        journal: StepJournal | None = None,
+        umls_index: UmlsIndex | None = None,
+        adapters_by_role: dict[str, Any] | None = None,
+        lesson_store: LessonStore | None = None,
+    ):
+        self.gateway = gateway or TimeLockGateway(":memory:")
+        self.model_gateway = model_gateway or ModelGateway(adapter=FakeAdapter())
+        self.journal = journal or StepJournal(create_engine("sqlite:///:memory:"))
+        self.umls_index = umls_index
+        self.adapters_by_role = adapters_by_role or {}
+        self.lesson_store = lesson_store
+
+    def _agent_cfg(self, role: str) -> tuple[str | None, Any]:
+        if isinstance(self.model_gateway.adapter, FakeAdapter):
+            return None, None
+        _, mid, _ = settings.model_for_role(role)
+        return mid, self.adapters_by_role.get(role)
+
+    def replay(
+        self,
+        config: ReplayConfig,
+        faers_bundle: dict[str, Any] | None = None,
+        labels_by_drug: dict[str, dict[str, Any]] | None = None,
+        pubmed_by_pair: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
+        class_srlc_entries: list[dict[str, Any]] | None = None,
+        placebo_swaps: dict[str, dict[str, Any]] | None = None,
+        drug_aliases: dict[str, set[str]] | None = None,
+        label_fetcher: Callable[[str, str], dict[str, Any] | None] | None = None,
+        pubmed_fetcher: Callable[[str, str, str], list[dict[str, Any]]] | None = None,
+        public_srlc_entries: list[dict[str, Any]] | None = None,
+        prior_dossiers: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Execute full 10-step durable pharmacovigilance replay under strict time lock."""
+        rid = config.run_id or new_run_id()
+        as_of = config.T
+        arm = config.arm.upper()
+        stats_start = (
+            self.model_gateway.stats.total_calls,
+            self.model_gateway.stats.total_tokens,
+            self.model_gateway.stats.total_cost_usd,
+            self.model_gateway.stats.cache_hits,
+            self.model_gateway.stats.errors,
+        )
+        bundle = faers_bundle or {}
+        labels = {k.upper(): v for k, v in (labels_by_drug or {}).items()}
+        pubmed_map = {(k[0].upper(), k[1].lower()): v for k, v in (pubmed_by_pair or {}).items()}
+        swaps: dict[str, dict[str, Any]] = placebo_swaps or {}
+
+        budget = Budget(
+            tokens=config.budget_tokens,
+            cost_usd=config.budget_cost_usd,
+            wall_clock_seconds=config.budget_wall_clock_seconds,
+        )
+        budget.start()
+        self.journal.create_run(
+            run_id=rid,
+            as_of=as_of,
+            budget_tokens=config.budget_tokens,
+            budget_cost_usd=config.budget_cost_usd,
+            arm=arm,
+        )
+        worker = Worker(self.journal, rid, lease_seconds=config.lease_seconds)
+
+        # 1. Case view & marginals through Time-Lock Gateway
+        demo_rows = list(bundle.get("demo", []))
+        deleted_ids = set(bundle.get("deleted_caseids", []))
+        case_res = worker.run_step(
+            "case_view",
+            input_hash(rid, as_of, config.lag_days, len(demo_rows)),
+            lambda: StepResult(
+                data=self.gateway.faers_cases(
+                    rid,
+                    "case_view",
+                    as_of,
+                    demo_rows,
+                    lag_days=config.lag_days,
+                    deleted_caseids=deleted_ids,
+                ).items
+            ),
+        )
+        as_of_case_list = case_res if isinstance(case_res, list) else []
+        drug_rows = list(bundle.get("drug", []))
+        reac_rows = list(bundle.get("reac", []))
+        outc_rows = list(bundle.get("outc", []))
+        indi_rows = list(bundle.get("indi", []))
+        rpsr_rows = list(bundle.get("rpsr", []))
+        ther_rows = list(bundle.get("ther", []))
+
+        # 2. Signal Miner (deterministic code)
+        umls = (
+            self.umls_index
+            if self.umls_index is not None
+            else get_umls_index(settings.umls_data_dir)
+        )
+        resolved_aliases = umls.build_drug_aliases([{"ingredient": d} for d in config.drug_set])
+        if drug_aliases:
+            for dk, syns in drug_aliases.items():
+                resolved_aliases.setdefault(dk.upper(), {dk.upper()}).update(
+                    s.upper() for s in syns
+                )
+
+        batch_ctx = compute_cohort_signals_with_context(
+            as_of=as_of,
+            cases=as_of_case_list,
+            drug_rows=drug_rows,
+            reac_rows=reac_rows,
+            cohort_drugs=config.drug_set,
+            roles=config.drug_roles,
+            aliases=resolved_aliases,
+            min_a=max(1, int(config.a_min)),
+            precomputed_marginals=bundle.get("precomputed_marginals"),
+        )
+
+        def _run_miner() -> StepResult:
+            sigs: dict[str, list[dict[str, Any]]] = batch_ctx["signals_by_drug"]
+            for d_up, sig_list in sigs.items():
+                for sig in sig_list:
+                    eid = self.gateway.store_computed_evidence(
+                        rid, "signal_miner", f"stats:{d_up}:{sig['event']}", as_of, sig
+                    )
+                    sig["evidence_id"] = eid
+                    sig["evidence_ids"] = [eid]
+            return StepResult(data=sigs)
+
+        signals_by_drug = worker.run_step(
+            "signal_miner", input_hash(rid, as_of, *config.drug_set), _run_miner
+        )
+        if not isinstance(signals_by_drug, dict):
+            signals_by_drug = {}
+
+        drugs_by_pid: dict[int, set[str]] = batch_ctx["drugs_by_pid"]
+        events_by_pid: dict[int, set[str]] = batch_ctx.get("events_by_pid", {})
+        drug_marginals: dict[str, int] = batch_ctx["drug_marginals"]
+        event_marginals: dict[str, int] = batch_ctx["event_marginals"]
+        total_as_of_cases: int = int(batch_ctx["total_as_of_cases"])
+
+        drugs_by_case = _index_by_case(drug_rows)
+        indi_by_case = _index_by_case(indi_rows)
+        rpsr_by_case = _index_by_case(rpsr_rows)
+        outc_by_case = _index_by_case(outc_rows)
+        reac_by_case = _index_by_case(reac_rows)
+        cases_by_pid = {
+            int(c["primaryid"]): c for c in as_of_case_list if c.get("primaryid") is not None
+        }
+
+        verifier = Verifier(self.gateway)
+        dossiers: list[dict[str, Any]] = []
+        partial_reason: str | None = None
+
+        triage_agent = TriageAgent(self.model_gateway, *self._agent_cfg("triage"))
+        label_agent = LabelAgent(self.model_gateway, *self._agent_cfg("label"))
+        lit_agent = LiteratureAgent(self.model_gateway, *self._agent_cfg("literature"))
+        mech_agent = MechanismAgent(self.model_gateway, *self._agent_cfg("mechanism"))
+        skeptic_agent = SkepticAgent(self.model_gateway, *self._agent_cfg("skeptic"))
+        advocate_agent = AdvocateAgent(self.model_gateway, *self._agent_cfg("advocate"))
+        judge_agent = JudgeAgent(self.model_gateway, *self._agent_cfg("judge"))
+        writer_agent = DossierWriterAgent(self.model_gateway, *self._agent_cfg("writer"))
+        retro_agent = RetrospectiveAgent(self.model_gateway, *self._agent_cfg("writer"))
+        use_falsification = arm in ("B3F", "B3FM")
+        use_memory = arm == "B3FM" and self.lesson_store is not None
+        active_lessons: list[str] = []
+
+        def _execute_falsification_req(
+            req: dict[str, Any],
+            drug_up: str,
+            ev_name: str,
+            d_aliases_set: set[str],
+            feat_dict: dict[str, Any],
+            lit_items_list: list[dict[str, Any]],
+            step_lbl: str,
+        ) -> dict[str, Any] | None:
+            tname = str(req.get("test_name") or "").strip()
+            params = dict(req.get("params") or {})
+            try:
+                if tname == "indication_matched_prr":
+                    ind_val = str(params.get("indication") or "")
+                    if not ind_val:
+                        for ir in indi_rows:
+                            ipt = str(ir.get("indi_pt") or "").strip()
+                            if ipt:
+                                ind_val = ipt
+                                break
+                    resp = self.gateway.indication_matched_prr(
+                        rid,
+                        step_lbl,
+                        as_of,
+                        drug=drug_up,
+                        event=ev_name,
+                        indication=ind_val,
+                        cases=as_of_case_list,
+                        drug_rows=drug_rows,
+                        reac_rows=reac_rows,
+                        indi_rows=indi_rows,
+                        target_aliases=d_aliases_set,
+                        lag_days=config.lag_days,
+                    )
+                elif tname == "exclude_cosuspect":
+                    co_val = str(params.get("cosuspect_drug") or "")
+                    if not co_val:
+                        top_co = feat_dict.get("top_co_suspects") or []
+                        if top_co and isinstance(top_co[0], dict):
+                            co_val = str(top_co[0].get("drug") or "")
+                    resp = self.gateway.exclude_cosuspect(
+                        rid,
+                        step_lbl,
+                        as_of,
+                        drug=drug_up,
+                        event=ev_name,
+                        cosuspect_drug=co_val,
+                        cases=as_of_case_list,
+                        drug_rows=drug_rows,
+                        reac_rows=reac_rows,
+                        target_aliases=d_aliases_set,
+                        lag_days=config.lag_days,
+                    )
+                elif tname == "reporter_stratified":
+                    resp = self.gateway.reporter_stratified(
+                        rid,
+                        step_lbl,
+                        as_of,
+                        drug=drug_up,
+                        event=ev_name,
+                        cases=as_of_case_list,
+                        drug_rows=drug_rows,
+                        reac_rows=reac_rows,
+                        target_aliases=d_aliases_set,
+                        lag_days=config.lag_days,
+                    )
+                elif tname == "dechallenge_rechallenge":
+                    resp = self.gateway.dechallenge_rechallenge(
+                        rid,
+                        step_lbl,
+                        as_of,
+                        drug=drug_up,
+                        event=ev_name,
+                        cases=as_of_case_list,
+                        drug_rows=drug_rows,
+                        reac_rows=reac_rows,
+                        target_aliases=d_aliases_set,
+                        lag_days=config.lag_days,
+                    )
+                elif tname == "time_to_onset":
+                    resp = self.gateway.time_to_onset(
+                        rid,
+                        step_lbl,
+                        as_of,
+                        drug=drug_up,
+                        event=ev_name,
+                        cases=as_of_case_list,
+                        drug_rows=drug_rows,
+                        reac_rows=reac_rows,
+                        ther_rows=ther_rows,
+                        target_aliases=d_aliases_set,
+                        lag_days=config.lag_days,
+                    )
+                elif tname == "duplicate_robust":
+                    resp = self.gateway.duplicate_robust(
+                        rid,
+                        step_lbl,
+                        as_of,
+                        drug=drug_up,
+                        event=ev_name,
+                        cases=as_of_case_list,
+                        drug_rows=drug_rows,
+                        reac_rows=reac_rows,
+                        target_aliases=d_aliases_set,
+                        lag_days=config.lag_days,
+                    )
+                elif tname == "stimulated_reporting":
+                    resp = self.gateway.stimulated_reporting(
+                        rid,
+                        step_lbl,
+                        as_of,
+                        drug=drug_up,
+                        event=ev_name,
+                        quarterly_counts=list(feat_dict.get("quarterly_counts") or []),
+                        pubmed_records=lit_items_list,
+                    )
+                else:
+                    return None
+                return resp.items[0] if resp.items else None
+            except Exception:
+                return None
+
+        for drug_name in config.drug_set:
+            d_up = drug_name.upper()
+            cand_signals = signals_by_drug.get(d_up, [])
+            masked_name = config.masked_id_map.get(d_up, d_up) if arm == "M" else d_up
+            drug_class = config.drug_classes.get(d_up, "")
+
+            if arm == "B0":
+                for s in [x for x in cand_signals if x.get("evans_signal")][
+                    : config.alert_budget_k
+                ]:
+                    dossiers.append(
+                        {
+                            "dossier_id": input_hash(rid, d_up, s["event"], as_of, arm)[:16],
+                            "run_id": rid,
+                            "drug": d_up,
+                            "event": s["event"],
+                            "as_of": as_of,
+                            "decision": "INVESTIGATE",
+                            "confidence": "medium",
+                            "priority_score": [
+                                3,
+                                2,
+                                float(s.get("ic025") or 0.0),
+                                int(s["counts"]["a"]),
+                            ],
+                            "stats": s,
+                            "evidence_ids": [s.get("evidence_id", "")],
+                            "time_lock_receipt": time_lock_receipt(self.gateway, rid),
+                        }
+                    )
+                continue
+
+            if arm == "B1":
+                for s in [x for x in cand_signals if x.get("ic_signal")][: config.alert_budget_k]:
+                    dossiers.append(
+                        {
+                            "dossier_id": input_hash(rid, d_up, s["event"], as_of, arm)[:16],
+                            "run_id": rid,
+                            "drug": d_up,
+                            "event": s["event"],
+                            "as_of": as_of,
+                            "decision": "INVESTIGATE",
+                            "confidence": "medium",
+                            "priority_score": [
+                                3,
+                                2,
+                                float(s.get("ic025") or 0.0),
+                                int(s["counts"]["a"]),
+                            ],
+                            "stats": s,
+                            "evidence_ids": [s.get("evidence_id", "")],
+                            "time_lock_receipt": time_lock_receipt(self.gateway, rid),
+                        }
+                    )
+                continue
+
+            # 3. Case Profiler
+            def _passes_cand_rule(sig: dict[str, Any]) -> bool:
+                a_c = int(sig.get("counts", {}).get("a", 0))
+                if a_c < config.a_min:
+                    return False
+                ic_v = sig.get("ic025")
+                prr_v = sig.get("prr")
+                chi2_v = sig.get("chi2")
+                is_ev = (
+                    prr_v is not None
+                    and float(prr_v) >= config.prr_threshold
+                    and chi2_v is not None
+                    and float(chi2_v) >= 4.0
+                    and a_c >= max(3, config.a_min)
+                )
+                is_ic = ic_v is not None and float(ic_v) > config.ic025_threshold
+                rule = config.candidate_rule.lower()
+                if rule == "evans":
+                    return is_ev
+                if rule == "ic025":
+                    return is_ic
+                if rule == "union":
+                    return is_ev or is_ic
+                return True
+
+            if arm == "B2":
+                b1_pool = [s for s in cand_signals if s.get("ic_signal")]
+            else:
+                b1_pool = [s for s in cand_signals if _passes_cand_rule(s)]
+
+            # Stage A deterministic non-ADR artefact filters (indication, recall, progression)
+            filtered_summary: list[dict[str, Any]] = []
+            if config.enable_stage_a_filters and arm not in ("B0", "B1"):
+                d_case_ids: set[int] = set()
+                pair_case_ids_map: dict[str, set[int]] = {}
+                for pid_val, ds_set in drugs_by_pid.items():
+                    if d_up not in ds_set:
+                        continue
+                    c_row = cases_by_pid.get(pid_val)
+                    if c_row is None or c_row.get("caseid") is None:
+                        continue
+                    cid_int = int(c_row["caseid"])
+                    d_case_ids.add(cid_int)
+                    for ev_pt in events_by_pid.get(pid_val, ()):
+                        pair_case_ids_map.setdefault(ev_pt, set()).add(cid_int)
+                top_ind = build_drug_top_indications(d_case_ids, indi_by_case)
+                kept_pool: list[dict[str, Any]] = []
+                # Evaluate top candidates first (avoid synonym lookups across thousands of rare PTs)
+                for s in b1_pool:
+                    ev_pt = str(s["event"]).lower()
+                    ev_syns_f = (
+                        umls.pt_synonyms(ev_pt, limit=12)
+                        if (
+                            umls.available
+                            and len(kept_pool) < max(config.triage_pool_size * 2, 60)
+                        )
+                        else []
+                    )
+                    drop_reason, ind_frac = classify_stage_a_candidate(
+                        event=ev_pt,
+                        pair_case_ids=pair_case_ids_map.get(ev_pt, set()),
+                        indications_by_case=indi_by_case,
+                        drug_top_indications=top_ind,
+                        event_synonyms=ev_syns_f,
+                        indication_overlap_max=config.indication_overlap_max,
+                        filter_product_issues=config.filter_product_issues,
+                        filter_progression=config.filter_progression,
+                        filter_indication=config.filter_indication,
+                    )
+                    s["indication_overlap"] = ind_frac
+                    if drop_reason:
+                        filtered_summary.append({"event": ev_pt, "reason": drop_reason})
+                    else:
+                        kept_pool.append(s)
+                if filtered_summary:
+                    self.gateway._audit(
+                        rid,
+                        f"stage_a_filter:{d_up}",
+                        "stage_a_filter",
+                        f"top_ind={[x[0] for x in top_ind[:3]]}",
+                        as_of,
+                        len(kept_pool),
+                        len(filtered_summary),
+                        "; ".join(
+                            f"{f['event']}={f['reason']}" for f in filtered_summary[:8]
+                        ),
+                    )
+                # Preserve non-empty safety fallback only if every single candidate was dropped
+                if kept_pool or not b1_pool:
+                    b1_pool = kept_pool
+            if config.priority_order == "a_then_ic025":
+                b1_pool = sorted(
+                    b1_pool,
+                    key=lambda x: (
+                        int(x.get("counts", {}).get("a", 0)),
+                        float(x.get("ic025") or -999.0),
+                    ),
+                    reverse=True,
+                )
+            profile_map: dict[str, dict[str, Any]] = {}
+            d_aliases = resolved_aliases.get(d_up, {d_up})
+            for s in b1_pool[: max(config.alert_budget_k * 2, 20)]:
+                ev_name = str(s["event"])
+                ev_syns = umls.pt_synonyms(ev_name, limit=20) if umls.available else []
+                matching_cases = [
+                    cases_by_pid[int(r["primaryid"])]
+                    for r in reac_rows
+                    if (r.get("pt") or "").strip().lower() == ev_name
+                    and r.get("primaryid") is not None
+                    and int(r["primaryid"]) in cases_by_pid
+                    and (
+                        d_up in drugs_by_pid.get(int(r["primaryid"]), set())
+                        or any(
+                            (d.get("prod_ai") or d.get("drugname") or "").strip().upper()
+                            in d_aliases
+                            and d.get("role_cod") in ("PS", "SS")
+                            for d in drugs_by_case.get(
+                                int(cases_by_pid[int(r["primaryid"])]["caseid"]), []
+                            )
+                        )
+                    )
+                ]
+                co_event_counts: Counter[str] = Counter()
+                for mc in matching_cases:
+                    cid = int(mc["caseid"])
+                    seen_co_case: set[str] = set()
+                    for dr in drugs_by_case.get(cid, []):
+                        if dr.get("role_cod") not in ("PS", "SS"):
+                            continue
+                        cand = normalize_drug_text(dr.get("prod_ai") or dr.get("drugname"))
+                        if cand and cand not in d_aliases and cand not in seen_co_case:
+                            co_event_counts[cand] += 1
+                            seen_co_case.add(cand)
+                class_items: list[dict[str, Any]] = []
+                if class_srlc_entries:
+                    class_resp = self.gateway.class_srlc(
+                        rid, "case_profiler", as_of, d_up, drug_class, class_srlc_entries
+                    )
+                    class_items = class_resp.items
+                feat = profiler_features.compute(
+                    drug=d_up,
+                    event=ev_name,
+                    as_of=as_of,
+                    cases=matching_cases,
+                    drugs_by_case=drugs_by_case,
+                    indications_by_case=indi_by_case,
+                    sources_by_case=rpsr_by_case,
+                    outcomes_by_case=outc_by_case,
+                    reactions_by_case=reac_by_case,
+                    drug_marginals=drug_marginals,
+                    event_total_cases=event_marginals.get(ev_name, len(matching_cases)),
+                    total_as_of_cases=total_as_of_cases,
+                    co_suspect_event_counts=dict(co_event_counts),
+                    class_srlc_items=class_items,
+                    target_drug_aliases=d_aliases,
+                    event_synonyms=ev_syns,
+                )
+                feid = self.gateway.store_computed_evidence(
+                    rid, "case_profiler", f"profiler:{d_up}:{ev_name}", as_of, feat
+                )
+                feat["evidence_id"] = feid
+                profile_map[ev_name] = feat
+
+            # 4. Triage
+            triage_pool = b1_pool[: max(config.alert_budget_k * 5, config.triage_pool_size)]
+            triage_input_sigs = [
+                {
+                    **s,
+                    "drug": masked_name if arm == "M" else d_up,
+                    "a": s["counts"]["a"],
+                    "evidence_ids": [
+                        e
+                        for e in (
+                            s.get("evidence_id", ""),
+                            profile_map.get(s["event"], {}).get("evidence_id", ""),
+                        )
+                        if e
+                    ],
+                }
+                for s in triage_pool
+            ]
+
+            def _run_triage(
+                sigs: list[dict[str, Any]] = triage_input_sigs,
+                drug_key: str = d_up,
+            ) -> StepResult:
+                out = triage_agent.run_with_fallback(
+                    signals=sigs,
+                    budget_k=config.alert_budget_k,
+                    as_of=as_of,
+                    verifier=verifier,
+                    run_id=rid,
+                )
+                return StepResult(
+                    data=out.model_dump(),
+                    model_id=triage_agent.last_call.model_id if triage_agent.last_call else "",
+                    tokens=triage_agent.last_call.tokens if triage_agent.last_call else 0,
+                    cost_usd=triage_agent.last_call.cost_usd if triage_agent.last_call else 0.0,
+                    cache_hit=triage_agent.last_call.cache_hit if triage_agent.last_call else False,
+                )
+
+            triage_res = worker.run_step(
+                f"triage:{d_up}",
+                input_hash(rid, d_up, as_of, arm, len(triage_input_sigs)),
+                _run_triage,
+            )
+            chosen = triage_res.get("signals", []) if isinstance(triage_res, dict) else []
+
+            if arm == "B2":
+                for ts in chosen[: config.alert_budget_k]:
+                    ev_n = str(ts.get("event", ""))
+                    st_match: dict[str, Any] = next(
+                        (x for x in cand_signals if x["event"] == ev_n), {}
+                    )
+                    dossiers.append(
+                        {
+                            "dossier_id": input_hash(rid, d_up, ev_n, as_of, arm)[:16],
+                            "run_id": rid,
+                            "drug": d_up,
+                            "event": ev_n,
+                            "as_of": as_of,
+                            "decision": "INVESTIGATE",
+                            "confidence": "medium",
+                            "priority_score": [
+                                3,
+                                2,
+                                float(st_match.get("ic025") or 0.0),
+                                int(st_match.get("counts", {}).get("a", 0)),
+                            ],
+                            "stats": st_match,
+                            "evidence_ids": ts.get("evidence_ids", []),
+                            "time_lock_receipt": time_lock_receipt(self.gateway, rid),
+                        }
+                    )
+                continue
+
+            # 5. Fan-out per triaged signal
+            for ts in chosen[: config.alert_budget_k]:
+                reason_exhausted = budget.exhaustion_reason(
+                    self.model_gateway.stats.total_tokens,
+                    self.model_gateway.stats.total_cost_usd,
+                )
+                if reason_exhausted:
+                    partial_reason = reason_exhausted
+                    break
+
+                ev_name = str(ts.get("event", "")).lower()
+                st_match = next((x for x in cand_signals if x["event"] == ev_name), {})
+                feat = profile_map.get(ev_name, {})
+                verifier.stats_store = st_match
+                verifier.profiler_store = feat
+
+                raw_label = labels.get(d_up)
+                if raw_label is None and label_fetcher is not None:
+                    raw_label = label_fetcher(d_up, as_of)
+                label_gw_resp = self.gateway.label_version(
+                    rid, f"label:{d_up}:{ev_name}", as_of, raw_label
+                )
+                label_rec = label_gw_resp.items[0] if label_gw_resp.items else None
+                if arm == "M" and label_rec:
+                    label_rec = {
+                        **label_rec,
+                        "_content": mask_drug_text(
+                            str(label_rec.get("_content", "")), d_up, masked_name
+                        ),
+                    }
+
+                lit_raw: list[dict[str, Any]] = []
+                if arm != "A2":
+                    if arm == "P" and d_up in swaps:
+                        lit_raw = list(swaps[d_up].get("pubmed", []))
+                    elif (d_up, ev_name) in pubmed_map:
+                        lit_raw = list(pubmed_map.get((d_up, ev_name), []))
+                    elif pubmed_fetcher is not None:
+                        lit_raw = list(pubmed_fetcher(d_up, ev_name, as_of))
+                lit_gw_resp = self.gateway.pubmed_records(
+                    rid, f"literature:{d_up}:{ev_name}", as_of, lit_raw
+                )
+                lit_items = lit_gw_resp.items
+                if arm == "M":
+                    lit_items = [
+                        {
+                            **it,
+                            "title": mask_drug_text(str(it.get("title", "")), d_up, masked_name),
+                            "abstract": mask_drug_text(
+                                str(it.get("abstract", "")), d_up, masked_name
+                            ),
+                        }
+                        for it in lit_items
+                    ]
+
+                ev_syns_step = umls.pt_synonyms(ev_name, limit=20) if umls.available else []
+                d_syns_step = (
+                    umls.drug_synonyms(d_up, limit=10)
+                    if (umls.available and arm != "M")
+                    else []
+                )
+                mech_hint = (
+                    "; ".join(umls.drug_mechanisms(d_up, limit=5))
+                    if (umls.available and arm != "M")
+                    else ""
+                )
+
+                mech_evidence: list[dict[str, Any]] = []
+                if arm == "P" and d_up in swaps:
+                    mech_evidence = list(swaps[d_up].get("mechanism_evidence", []))
+                else:
+                    meta_drug_label = masked_name if arm == "M" else d_up
+                    meta_text = (
+                        f"Drug: {meta_drug_label}; "
+                        f"Drug Class: {drug_class or 'unknown'}; "
+                        f"Mechanism (as of {as_of}): {mech_hint or 'none'}"
+                    )
+                    meta_resp = self.gateway.drug_metadata(
+                        rid,
+                        f"mechanism:{d_up}:{ev_name}",
+                        as_of,
+                        {
+                            "drug": meta_drug_label,
+                            "drug_class": drug_class,
+                            "mechanism": mech_hint,
+                            "_content": meta_text,
+                        },
+                    )
+                    if meta_resp.evidence_ids:
+                        mech_evidence.append(
+                            {"evidence_id": meta_resp.evidence_ids[0], "text": meta_text}
+                        )
+                    if label_rec:
+                        sec_map = label_rec.get("sections") or {}
+                        lbl_excerpt = ""
+                        for sec_key in (
+                            "clinical_pharmacology",
+                            "mechanism_of_action",
+                            "boxed_warning",
+                            "warnings_and_precautions",
+                            "adverse_reactions",
+                        ):
+                            val = sec_map.get(sec_key)
+                            if val:
+                                lbl_excerpt = f"[{sec_key}] {str(val)[:1000]}"
+                                break
+                        if not lbl_excerpt:
+                            lbl_excerpt = str(label_rec.get("_content", ""))[:1200]
+                        mech_evidence.append(
+                            {
+                                "evidence_id": label_rec.get("evidence_id", ""),
+                                "text": lbl_excerpt,
+                            }
+                        )
+                    for it in lit_items[:3]:
+                        mech_evidence.append(
+                            {
+                                "evidence_id": it.get("evidence_id", ""),
+                                "text": str(it.get("abstract", ""))[:400],
+                            }
+                        )
+
+                def _step_label(
+                    lrec: dict[str, Any] | None = label_rec,
+                    evn: str = ev_name,
+                    esyns: list[str] = ev_syns_step,
+                ) -> StepResult:
+                    try:
+                        out = label_agent.investigate(
+                            label_record=lrec,
+                            event=evn,
+                            as_of=as_of,
+                            synonyms=esyns,
+                            verifier=verifier,
+                            run_id=rid,
+                        )
+                        return StepResult(data=out.model_dump())
+                    except Exception:
+                        return StepResult(
+                            data={
+                                "status": "UNKNOWN",
+                                "section": "",
+                                "quote": "",
+                                "evidence_ids": [],
+                                "injections_neutralized": [],
+                            }
+                        )
+
+                def _step_lit(
+                    litems: list[dict[str, Any]] = lit_items,
+                    evn: str = ev_name,
+                    d_vis: str = masked_name if arm == "M" else d_up,
+                    dsyns: list[str] = d_syns_step,
+                    esyns: list[str] = ev_syns_step,
+                ) -> StepResult:
+                    if arm == "A2":
+                        return StepResult(
+                            data={
+                                "queries": [],
+                                "evidence": [],
+                                "summary": "Literature disabled in ablation A2.",
+                                "injections_neutralized": [],
+                            }
+                        )
+                    q_list = lit_agent.build_queries(
+                        d_vis, evn, drug_synonyms=dsyns, event_synonyms=esyns
+                    )
+                    out = lit_agent.investigate(
+                        drug=d_vis,
+                        event=evn,
+                        as_of=as_of,
+                        abstracts=litems,
+                        queries=q_list,
+                        verifier=verifier,
+                        run_id=rid,
+                    )
+                    return StepResult(data=out.model_dump())
+
+                def _step_mech(
+                    mev: list[dict[str, Any]] = mech_evidence,
+                    evn: str = ev_name,
+                    d_vis: str = masked_name if arm == "M" else d_up,
+                    d_cls: str = drug_class,
+                    m_hint: str = mech_hint,
+                ) -> StepResult:
+                    try:
+                        out = mech_agent.run(
+                            verifier=verifier,
+                            run_id=rid,
+                            drug=d_vis,
+                            drug_class=d_cls,
+                            mechanism=m_hint,
+                            event=evn,
+                            evidence=mev,
+                            as_of=as_of,
+                        )
+                        return StepResult(data=out.model_dump())
+                    except Exception:
+                        return StepResult(
+                            data={
+                                "plausibility": "unknown",
+                                "rationale": "Insufficient mechanistic evidence.",
+                                "quote": "",
+                                "evidence_ids": [],
+                            }
+                        )
+
+                with ThreadPoolExecutor(max_workers=3) as pool:
+                    fut_lab = pool.submit(
+                        worker.run_step,
+                        f"label:{d_up}:{ev_name}",
+                        input_hash(rid, d_up, ev_name, as_of, "label", arm),
+                        _step_label,
+                    )
+                    fut_lit = pool.submit(
+                        worker.run_step,
+                        f"literature:{d_up}:{ev_name}",
+                        input_hash(rid, d_up, ev_name, as_of, "lit", arm),
+                        _step_lit,
+                    )
+                    fut_mech = pool.submit(
+                        worker.run_step,
+                        f"mechanism:{d_up}:{ev_name}",
+                        input_hash(rid, d_up, ev_name, as_of, "mech", arm),
+                        _step_mech,
+                    )
+                    label_out = fut_lab.result()
+                    lit_out = fut_lit.result()
+                    mech_out = fut_mech.result()
+
+                is_already_labeled = (
+                    isinstance(label_out, dict)
+                    and str(label_out.get("status", "")).upper() == "LABELED"
+                )
+                executed_tests: list[dict[str, Any]] = []
+                if use_memory and self.lesson_store is not None:
+                    active_lessons = [
+                        ls.text
+                        for ls in self.lesson_store.retrieve(
+                            as_of=as_of,
+                            query=f"{d_up} {ev_name}",
+                            drug_class=drug_class,
+                            top_k=3,
+                        )
+                    ]
+                if is_already_labeled:
+                    sec_lbl = str(label_out.get("section") or "").strip()
+                    lbl_eids = list(label_out.get("evidence_ids") or [])
+                    skeptic_out: Any = {"objections": [], "test_request": []}
+                    advocate_out: Any = {
+                        "rebuttals": [],
+                        "overall_assessment": "Skipped: event already labeled at T.",
+                        "counter_tests": [],
+                    }
+                    judge_dict: dict[str, Any] = {
+                        "decision": "ALREADY_LABELED",
+                        "confidence": "high",
+                        "reasons": [
+                            {
+                                "reason": (
+                                    f"Already labeled in {sec_lbl}"
+                                    if sec_lbl
+                                    else "Already labeled in FDA SPL as of T"
+                                ),
+                                "evidence_ids": lbl_eids,
+                            }
+                        ],
+                        "ic025": float(st_match.get("ic025") or 0.0),
+                        "a": int(st_match.get("counts", {}).get("a", 0)),
+                        "p_label_change_24m": 0.0,
+                        "cited_test_evidence_ids": [],
+                    }
+                else:
+                    def _step_skeptic(
+                        stm: dict[str, Any] = st_match,
+                        ft: dict[str, Any] = feat,
+                        lo: Any = label_out,
+                        lito: Any = lit_out,
+                        lsns: list[str] = active_lessons,
+                    ) -> StepResult:
+                        if arm == "A1":
+                            return StepResult(data={"objections": [], "test_request": []})
+                        try:
+                            out = skeptic_agent.run(
+                                verifier=verifier,
+                                run_id=rid,
+                                stats=stm,
+                                features=ft,
+                                label=lo,
+                                literature=lito,
+                                falsification_enabled=use_falsification,
+                                lessons=lsns,
+                                as_of=as_of,
+                            )
+                            return StepResult(data=out.model_dump())
+                        except Exception:
+                            return StepResult(data={"objections": [], "test_request": []})
+
+                    skeptic_out = worker.run_step(
+                        f"skeptic:{d_up}:{ev_name}",
+                        input_hash(rid, d_up, ev_name, as_of, "skeptic", arm),
+                        _step_skeptic,
+                    )
+
+                    if use_falsification and isinstance(skeptic_out, dict):
+                        sk_reqs = list(skeptic_out.get("test_request") or [])
+                        for ob in skeptic_out.get("objections") or []:
+                            if isinstance(ob, dict) and ob.get("test_request"):
+                                sk_reqs.append(ob["test_request"])
+                        for r_idx, req in enumerate(sk_reqs[:3], start=1):
+                            if isinstance(req, dict):
+                                t_res = _execute_falsification_req(
+                                    req,
+                                    d_up,
+                                    ev_name,
+                                    d_aliases,
+                                    feat,
+                                    lit_items,
+                                    f"falsify_skeptic_{r_idx}:{d_up}:{ev_name}",
+                                )
+                                if t_res is not None:
+                                    executed_tests.append(t_res)
+
+                    all_eids_pre = [
+                        x
+                        for x in [
+                            str(st_match.get("evidence_id", "")),
+                            str(feat.get("evidence_id", "")),
+                            *(
+                                [str(e) for e in label_out.get("evidence_ids", [])]
+                                if isinstance(label_out, dict)
+                                else []
+                            ),
+                            *(
+                                [
+                                    str(e.get("evidence_id", ""))
+                                    for e in lit_out.get("evidence", [])
+                                ]
+                                if isinstance(lit_out, dict)
+                                else []
+                            ),
+                            *(
+                                [str(e) for e in mech_out.get("evidence_ids", [])]
+                                if isinstance(mech_out, dict)
+                                else []
+                            ),
+                            *[str(tr.get("evidence_id", "")) for tr in executed_tests],
+                        ]
+                        if x
+                    ]
+
+                    def _step_advocate(
+                        so: Any = skeptic_out,
+                        eids: list[str] = all_eids_pre,
+                        et: list[dict[str, Any]] = executed_tests,
+                    ) -> StepResult:
+                        objs = so.get("objections", []) if isinstance(so, dict) else []
+                        if not objs and not et:
+                            return StepResult(
+                                data={
+                                    "rebuttals": [],
+                                    "overall_assessment": "No Skeptic objections to rebut.",
+                                    "counter_tests": [],
+                                }
+                            )
+                        try:
+                            out = advocate_agent.run(
+                                verifier=verifier,
+                                run_id=rid,
+                                objections=objs,
+                                evidence=eids,
+                                test_results=et,
+                                falsification_enabled=use_falsification,
+                                as_of=as_of,
+                            )
+                            return StepResult(data=out.model_dump())
+                        except Exception:
+                            return StepResult(
+                                data={
+                                    "rebuttals": [],
+                                    "overall_assessment": "See verified stats and case profile.",
+                                    "counter_tests": [],
+                                }
+                            )
+
+                    advocate_out = worker.run_step(
+                        f"advocate:{d_up}:{ev_name}",
+                        input_hash(rid, d_up, ev_name, as_of, "advocate", arm),
+                        _step_advocate,
+                    )
+
+                    if use_falsification and isinstance(advocate_out, dict):
+                        adv_reqs = list(advocate_out.get("counter_tests") or [])[:2]
+                        for r_idx, req in enumerate(adv_reqs, start=1):
+                            if isinstance(req, dict):
+                                t_res = _execute_falsification_req(
+                                    req,
+                                    d_up,
+                                    ev_name,
+                                    d_aliases,
+                                    feat,
+                                    lit_items,
+                                    f"falsify_advocate_{r_idx}:{d_up}:{ev_name}",
+                                )
+                                if t_res is not None:
+                                    executed_tests.append(t_res)
+
+                    def _step_judge(
+                        stm: dict[str, Any] = st_match,
+                        ft: dict[str, Any] = feat,
+                        so: Any = skeptic_out,
+                        ao: Any = advocate_out,
+                        lo: Any = label_out,
+                        lito: Any = lit_out,
+                        mo: Any = mech_out,
+                        evn: str = ev_name,
+                        d_vis: str = masked_name if arm == "M" else d_up,
+                        et: list[dict[str, Any]] = executed_tests,
+                        lsns: list[str] = active_lessons,
+                    ) -> StepResult:
+                        try:
+                            out = judge_agent.run(
+                                verifier=verifier,
+                                run_id=rid,
+                                drug=d_vis,
+                                event=evn,
+                                stats=stm,
+                                features=ft,
+                                objections=(
+                                    so.get("objections", []) if isinstance(so, dict) else []
+                                ),
+                                rebuttals=(
+                                    ao.get("rebuttals", []) if isinstance(ao, dict) else []
+                                ),
+                                test_results=et,
+                                require_test_evidence=bool(use_falsification and et),
+                                lessons=lsns,
+                                label=lo,
+                                literature=lito,
+                                mechanism=mo,
+                                as_of=as_of,
+                            )
+                            out.ic025 = float(stm.get("ic025") or 0.0)
+                            out.a = int(stm.get("counts", {}).get("a", 0))
+                            return StepResult(data=out.model_dump())
+                        except Exception:
+                            ic025_v = float(stm.get("ic025") or 0.0)
+                            a_v = int(stm.get("counts", {}).get("a", 0))
+                            dec = "INVESTIGATE" if stm.get("ic_signal") else "MONITOR"
+                            return StepResult(
+                                data={
+                                    "decision": dec,
+                                    "confidence": "medium" if stm.get("ic_signal") else "low",
+                                    "reasons": [
+                                        {
+                                            "reason": (
+                                                "Deterministic stats fallback "
+                                                "due to judge call failure"
+                                            ),
+                                            "evidence_ids": [stm.get("evidence_id", "")],
+                                        }
+                                    ],
+                                    "ic025": ic025_v,
+                                    "a": a_v,
+                                    "p_label_change_24m": 0.0,
+                                    "cited_test_evidence_ids": [],
+                                }
+                            )
+
+                    judge_out = worker.run_step(
+                        f"judge:{d_up}:{ev_name}",
+                        input_hash(rid, d_up, ev_name, as_of, "judge", arm),
+                        _step_judge,
+                    )
+                    judge_dict = judge_out if isinstance(judge_out, dict) else {}
+
+                all_eids = [
+                    x
+                    for x in [
+                        str(st_match.get("evidence_id", "")),
+                        str(feat.get("evidence_id", "")),
+                        *(
+                            [str(e) for e in label_out.get("evidence_ids", [])]
+                            if isinstance(label_out, dict)
+                            else []
+                        ),
+                        *(
+                            [str(e.get("evidence_id", "")) for e in lit_out.get("evidence", [])]
+                            if isinstance(lit_out, dict)
+                            else []
+                        ),
+                        *(
+                            [str(e) for e in mech_out.get("evidence_ids", [])]
+                            if isinstance(mech_out, dict)
+                            else []
+                        ),
+                        *[str(tr.get("evidence_id", "")) for tr in executed_tests],
+                    ]
+                    if x
+                ]
+
+                dossier_id = input_hash(rid, d_up, ev_name, as_of, arm)[:16]
+                tl_receipt = time_lock_receipt(self.gateway, rid)
+                ver_summary = {
+                    "rejection_count": verifier.rejection_counter,
+                    "total_checked": verifier.total_checked,
+                }
+                verified_sections = {
+                    "drug": d_up,
+                    "event": ev_name,
+                    "as_of": as_of,
+                    "arm": arm,
+                    "stats": st_match,
+                    "quarterly_counts": feat.get("quarterly_counts", []),
+                    "features": feat,
+                    "label": label_out,
+                    "literature": lit_out,
+                    "mechanism": mech_out,
+                    "skeptic": skeptic_out,
+                    "advocate": advocate_out,
+                    "judge": judge_dict,
+                    "verifier_summary": ver_summary,
+                    "time_lock_receipt": tl_receipt,
+                }
+                dossier_obj = writer_agent.build_deterministic_dossier(
+                    dossier_id=dossier_id,
+                    drug=d_up,
+                    event=ev_name,
+                    as_of=as_of,
+                    verified=verified_sections,
+                    evidence_ids=all_eids,
+                ).model_dump()
+                dossier_obj["run_id"] = rid
+                dossier_obj["decision"] = judge_dict.get("decision", "MONITOR")
+                dossier_obj["confidence"] = judge_dict.get("confidence", "low")
+                dossier_obj["p_label_change_24m"] = float(
+                    judge_dict.get("p_label_change_24m") or 0.0
+                )
+                dossier_obj["priority_score"] = list(priority_key(judge_dict))
+                dossier_obj.update(
+                    {
+                        "stats": st_match,
+                        "quarterly_counts": feat.get("quarterly_counts", []),
+                        "features": feat,
+                        "label": label_out,
+                        "literature": lit_out,
+                        "mechanism": mech_out,
+                        "skeptic": skeptic_out,
+                        "advocate": advocate_out,
+                        "falsification_tests": executed_tests,
+                        "lessons_used": active_lessons,
+                        "judge": judge_dict,
+                    }
+                )
+                self.journal.save_dossier(dossier_obj, run_id=rid)
+                dossiers.append(dossier_obj)
+
+            if partial_reason:
+                break
+
+        dossiers.sort(
+            key=lambda d: tuple(d.get("priority_score", [0, 0, 0.0, 0])), reverse=True
+        )
+        lessons_written = 0
+        if use_memory and self.lesson_store is not None and public_srlc_entries:
+            new_lessons = retro_agent.reflect_and_store(
+                gateway=self.gateway,
+                lesson_store=self.lesson_store,
+                run_id=rid,
+                as_of=as_of,
+                public_srlc_entries=public_srlc_entries,
+                prior_dossiers=list(prior_dossiers or []),
+            )
+            lessons_written = len(new_lessons)
+        already_labeled_count = sum(
+            1 for d in dossiers if str(d.get("decision", "")).upper() == "ALREADY_LABELED"
+        )
+        final_status = "partial_result" if partial_reason else "completed"
+        result_summary = {
+            "run_id": rid,
+            "status": final_status,
+            "partial_reason": partial_reason,
+            "as_of": as_of,
+            "arm": arm,
+            "dossier_count": len(dossiers),
+            "already_labeled_count": already_labeled_count,
+            "lessons_written": lessons_written,
+            "dossiers": dossiers,
+            "verifier_rejections": verifier.rejection_counter,
+            "time_lock_receipt": time_lock_receipt(self.gateway, rid),
+            "model_stats": {
+                "total_calls": self.model_gateway.stats.total_calls - stats_start[0],
+                "total_tokens": self.model_gateway.stats.total_tokens - stats_start[1],
+                "total_cost_usd": max(
+                    0.0, self.model_gateway.stats.total_cost_usd - stats_start[2]
+                ),
+                "cache_hits": self.model_gateway.stats.cache_hits - stats_start[3],
+                "errors": self.model_gateway.stats.errors - stats_start[4],
+            },
+        }
+        self.journal.finish_run(rid, final_status, result_summary)
+        return result_summary
+
+
+__all__ = ["Workflow", "ReplayConfig", "EvalConfig"]

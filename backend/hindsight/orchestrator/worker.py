@@ -1,0 +1,159 @@
+"""Worker: claims steps from the journal, executes them, and resumes expired leases after kill."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+import structlog
+from sqlalchemy import create_engine
+
+from hindsight.orchestrator.journal import StepJournal, tracer
+from hindsight.settings import settings
+
+logger = structlog.get_logger("hindsight.orchestrator.worker")
+
+
+@dataclass
+class StepResult:
+    """Explicit wrapper when a step handler reports LLM/verifier metadata alongside its data."""
+
+    data: Any
+    model_id: str = ""
+    tokens: int = 0
+    cost_usd: float = 0.0
+    cache_hit: bool = False
+    verifier_passed: bool = True
+    verifier_failures: list[str] = field(default_factory=list)
+
+
+class Worker:
+    def __init__(self, journal: StepJournal, run_id: str, lease_seconds: float = 300.0):
+        self.journal = journal
+        self.run_id = run_id
+        self.lease_seconds = lease_seconds
+
+    def run_step(self, step_name: str, input_hash: str, handler: Callable[[], Any]) -> Any:
+        existing = self.journal.get_step_output(self.run_id, step_name, input_hash)
+        if existing is not None:
+            try:
+                return json.loads(existing)
+            except json.JSONDecodeError:
+                return existing
+
+        step_id = self.journal.claim_step(self.run_id, step_name, input_hash, self.lease_seconds)
+        if step_id is None:
+            reclaimed = self.journal.resume_claimed(
+                self.run_id,
+                lease_seconds=self.lease_seconds,
+                step_name=step_name,
+                input_hash=input_hash,
+            )
+            if not reclaimed:
+                existing2 = self.journal.get_step_output(self.run_id, step_name, input_hash)
+                if existing2 is not None:
+                    try:
+                        return json.loads(existing2)
+                    except json.JSONDecodeError:
+                        return existing2
+                return None
+            step_id = reclaimed[0]
+
+        return self._execute_claimed(step_id, step_name, handler)
+
+    def _execute_claimed(self, step_id: int, step_name: str, handler: Callable[[], Any]) -> Any:
+        start = time.time()
+        with tracer.start_as_current_span(f"step.{step_name}"):
+            try:
+                output = handler()
+                elapsed_ms = int((time.time() - start) * 1000)
+                if isinstance(output, StepResult):
+                    payload_obj = output.data
+                    model_id = output.model_id
+                    tokens = output.tokens
+                    cost = output.cost_usd
+                    cache_hit = output.cache_hit
+                    verifier_passed = output.verifier_passed
+                    verifier_failures = output.verifier_failures
+                else:
+                    payload_obj = output
+                    model_id = ""
+                    tokens = 0
+                    cost = float(getattr(output, "cost_usd", 0.0) or 0.0)
+                    cache_hit = False
+                    verifier_passed = True
+                    verifier_failures = []
+
+                serialized = (
+                    json.dumps(payload_obj, default=str)
+                    if isinstance(payload_obj, (dict, list))
+                    else str(payload_obj)
+                )
+                self.journal.complete_step(
+                    step_id=step_id,
+                    output=serialized,
+                    cost=cost,
+                    timing_ms=elapsed_ms,
+                    model_id=model_id,
+                    tokens=tokens,
+                    cache_hit=cache_hit,
+                    verifier_passed=verifier_passed,
+                    verifier_failures=verifier_failures,
+                )
+                logger.info(
+                    "step_completed", run_id=self.run_id, step=step_name, timing_ms=elapsed_ms
+                )
+                return payload_obj
+            except Exception as exc:  # noqa: BLE001
+                self.journal.fail_step(step_id, str(exc))
+                logger.warning("step_failed", run_id=self.run_id, step=step_name, error=str(exc))
+                raise
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Hindsight durable step-journal worker")
+    parser.add_argument("--run-id", default="", help="Optional run_id filter")
+    parser.add_argument("--database-url", default=settings.database_url)
+    parser.add_argument("--lease-seconds", type=float, default=60.0)
+    parser.add_argument(
+        "--once", action="store_true", help="Drain available pending/expired steps and exit"
+    )
+    args = parser.parse_args()
+
+    engine = create_engine(args.database_url)
+    journal = StepJournal(engine)
+    logger.info("worker_started", run_id=args.run_id or "*", once=args.once)
+    while True:
+        step = journal.claim_next_pending(
+            run_id=args.run_id or None, lease_seconds=args.lease_seconds
+        )
+        if step is None:
+            if args.once:
+                break
+            time.sleep(0.5)
+            continue
+        logger.info(
+            "worker_claimed_step",
+            step_id=step.id,
+            run_id=step.run_id,
+            step_name=step.step_name,
+            attempt=step.attempt,
+        )
+        journal.complete_step(
+            step.id,
+            json.dumps({"resumed_by_worker": True, "attempt": step.attempt}),
+            0.0,
+            1,
+        )
+    engine.dispose()
+
+
+if __name__ == "__main__":
+    main()
+
+
+__all__ = ["StepResult", "Worker", "main"]

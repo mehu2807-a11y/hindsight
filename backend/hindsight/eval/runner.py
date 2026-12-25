@@ -1,0 +1,181 @@
+"""Evaluation runner: runs replays over cohort drugs & dates for all arms and leak controls."""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import json
+import os
+import pathlib
+import time
+from collections.abc import Callable
+from typing import Any
+
+from hindsight.data.cohort.definitions import replay_dates
+from hindsight.eval.leak_probe import probe_known
+from hindsight.eval.metrics import evaluate_arm_results
+from hindsight.orchestrator.workflows import EvalConfig, ReplayConfig, Workflow
+
+
+def _write_items_csv(
+    csv_path: pathlib.Path,
+    replay_records: list[dict[str, Any]],
+    positives: list[Any],
+    k: int,
+) -> None:
+    pos_dates: dict[tuple[str, str], str] = {}
+    for pos in positives:
+        drug = str(getattr(pos, "drug", "") or pos.get("drug", "")).upper()
+        lbl_dt = str(getattr(pos, "label_date", "") or pos.get("label_date", ""))[:10]
+        for pt in getattr(pos, "pt_set", []) or pos.get("pt_set", []):
+            key = (drug, str(pt).lower())
+            if lbl_dt and (key not in pos_dates or lbl_dt < pos_dates[key]):
+                pos_dates[key] = lbl_dt
+
+    fieldnames = [
+        "drug",
+        "event",
+        "as_of",
+        "rank",
+        "decision",
+        "confidence",
+        "ic025",
+        "prr",
+        "a",
+        "label_date",
+        "labeled_after_as_of",
+        "evidence_count",
+    ]
+    with csv_path.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for rec in replay_records:
+            as_of = str(rec.get("as_of", ""))[:10]
+            try:
+                as_of_dt: dt.date | None = dt.date.fromisoformat(as_of)
+            except ValueError:
+                as_of_dt = None
+            for rank, dos in enumerate(rec.get("dossiers", [])[:k], start=1):
+                d_up = str(dos.get("drug", "")).upper()
+                ev_low = str(dos.get("event", "")).lower()
+                lbl_s = pos_dates.get((d_up, ev_low), "")
+                is_pos = False
+                if lbl_s and as_of_dt is not None:
+                    is_pos = as_of_dt < dt.date.fromisoformat(lbl_s)
+                st = dos.get("stats") or {}
+                writer.writerow(
+                    {
+                        "drug": d_up,
+                        "event": ev_low,
+                        "as_of": as_of,
+                        "rank": rank,
+                        "decision": str(dos.get("decision", "")),
+                        "confidence": str(dos.get("confidence", "")),
+                        "ic025": st.get("ic025", ""),
+                        "prr": st.get("prr", ""),
+                        "a": (st.get("counts") or {}).get("a", ""),
+                        "label_date": lbl_s,
+                        "labeled_after_as_of": int(is_pos),
+                        "evidence_count": len(dos.get("evidence_ids") or []),
+                    }
+                )
+
+
+def run_evaluation(
+    workflow: Workflow,
+    config: EvalConfig,
+    cohort_drugs: list[dict[str, Any]] | None = None,
+    faers_bundle: dict[str, Any] | None = None,
+    faers_bundles_by_date: dict[str, dict[str, Any]] | None = None,
+    reference_positives: list[Any] | None = None,
+    labels_by_drug: dict[str, dict[str, Any]] | None = None,
+    pubmed_by_pair: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
+    label_fetcher: Callable[[str, str], dict[str, Any] | None] | None = None,
+    pubmed_fetcher: Callable[[str, str, str], list[dict[str, Any]]] | None = None,
+    drug_aliases: dict[str, set[str]] | None = None,
+    max_dates: int = 0,
+    out_dir: str | pathlib.Path = "results",
+    return_replay_records: bool = False,
+    replay_overrides: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run replays over every cohort drug and replay date for one arm, then compute metrics."""
+    if config.dev_or_test == "test" and not os.environ.get("PROTOCOL_FROZEN_COMMIT"):
+        raise RuntimeError(
+            "Refusing test-set evaluation: PROTOCOL_FROZEN_COMMIT env var is not set."
+        )
+
+    drugs = cohort_drugs or []
+    positives = reference_positives or []
+    replay_records: list[dict[str, Any]] = []
+    probe_status: dict[tuple[str, str], bool] = {}
+
+    if config.arm.upper() not in ("B0", "B1"):
+        for pos in positives:
+            d = str(getattr(pos, "drug", "") or pos.get("drug", "")).upper()
+            for pt in getattr(pos, "pt_set", []) or pos.get("pt_set", []):
+                pt_low = str(pt).lower()
+                if pt_low and (d, pt_low) not in probe_status:
+                    probe_status[(d, pt_low)] = probe_known(workflow.model_gateway, d, pt_low)
+
+    overrides = dict(replay_overrides or {})
+    for idx, drug_info in enumerate(drugs, start=1):
+        d_name = str(drug_info.get("ingredient") or drug_info.get("drug") or "").upper()
+        masked_id = str(drug_info.get("drug_id") or f"Drug-{idx:02d}")
+        d_cls = str(drug_info.get("drug_class") or "")
+        app_dt = str(drug_info.get("approval_date") or "2016-01-01")
+        dates = drug_info.get("replay_dates") or replay_dates(app_dt, end="2019-12-31")
+        if max_dates > 0:
+            dates = list(dates)[:max_dates]
+        for T in dates:
+            t0 = time.time()
+            active_bundle = (
+                (faers_bundles_by_date or {}).get(T)
+                if faers_bundles_by_date is not None
+                else faers_bundle
+            )
+            res = workflow.replay(
+                ReplayConfig(
+                    drug_set=[d_name],
+                    T=T,
+                    alert_budget_k=config.alert_budget_k,
+                    lag_days=config.lag_days,
+                    arm=config.arm,
+                    masked_id_map={d_name: masked_id},
+                    drug_classes={d_name: d_cls} if d_cls else {},
+                    **overrides,
+                ),
+                faers_bundle=active_bundle,
+                labels_by_drug=labels_by_drug,
+                pubmed_by_pair=pubmed_by_pair,
+                label_fetcher=label_fetcher,
+                pubmed_fetcher=pubmed_fetcher,
+                drug_aliases=drug_aliases,
+            )
+            replay_records.append(
+                {
+                    "drug": d_name,
+                    "as_of": T,
+                    "wall_clock_s": time.time() - t0,
+                    "dossiers": res.get("dossiers", []),
+                    "model_stats": res.get("model_stats", {}),
+                    "verifier_rejections": res.get("verifier_rejections", 0),
+                }
+            )
+
+    metrics_dict = evaluate_arm_results(
+        arm=config.arm,
+        replay_records=replay_records,
+        positives=positives,
+        probe_known_map=probe_status,
+        k=config.alert_budget_k,
+    )
+    arm_dir = pathlib.Path(out_dir) / config.protocol_id / config.arm
+    arm_dir.mkdir(parents=True, exist_ok=True)
+    (arm_dir / "metrics.json").write_text(json.dumps(metrics_dict, indent=2), encoding="utf-8")
+    _write_items_csv(arm_dir / "items.csv", replay_records, positives, k=config.alert_budget_k)
+    if return_replay_records:
+        metrics_dict["_replay_records"] = replay_records
+    return metrics_dict
+
+
+__all__ = ["run_evaluation"]
