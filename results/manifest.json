@@ -5,8 +5,8 @@
   "config_path": "configs/final.yaml",
   "config_sha256": "9c39484fe511752712e7236b8ab156bcd0c2f0f586d2bfb887f7a6700bd5dd3e",
   "calibrator_sha256": null,
-  "git_commit": "e4e431a02829ca81e06d12483aafb0affe7d4621",
-  "generated_at": "2026-12-25T09:44:48.246630Z",
+  "git_commit": "d8b36818153f3f8a150a747dd8b44e9c83279810",
+  "generated_at": "2026-12-25T10:27:49.249024Z",
   "models": {
     "triage": "gemini-3.1-flash-lite",
     "label": "gemini-3.1-flash-lite",
@@ -38,6 +38,15 @@
   },
   "self_grading": null,
   "abstention_risk_coverage": null,
+  "binding_predictions": {
+    "commitment_failure_rate": null,
+    "override_rate": null,
+    "verdicts_changed_by_enforcement": null,
+    "false_alarms_removed": null,
+    "true_signals_lost": null,
+    "agent_minus_random_sensitivity": null,
+    "agent_minus_random_false_alarms": null
+  },
   "leak_hunter": {
     "total_attempts": 50,
     "blocked": 50,

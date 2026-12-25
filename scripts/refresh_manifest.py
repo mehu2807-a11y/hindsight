@@ -105,6 +105,15 @@ def main() -> int:
         ),
         "self_grading": None,
         "abstention_risk_coverage": None,
+        "binding_predictions": {
+            "commitment_failure_rate": None,
+            "override_rate": None,
+            "verdicts_changed_by_enforcement": None,
+            "false_alarms_removed": None,
+            "true_signals_lost": None,
+            "agent_minus_random_sensitivity": None,
+            "agent_minus_random_false_alarms": None,
+        },
         "leak_hunter": (
             {
                 "total_attempts": lh.get("total_attempts"),

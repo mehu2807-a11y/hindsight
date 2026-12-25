@@ -40,6 +40,7 @@ from hindsight.gateway.time_lock import TimeLockGateway  # noqa: E402
 from hindsight.llm.adapters import BaseAdapter, FakeAdapter, build_adapter  # noqa: E402
 from hindsight.llm.cache import ResponseCache  # noqa: E402
 from hindsight.llm.gateway import ModelGateway, SharedRateLimiter  # noqa: E402
+from hindsight.orchestrator.commitments import commitments_menu_sha256  # noqa: E402
 from hindsight.orchestrator.journal import StepJournal  # noqa: E402
 from hindsight.orchestrator.workflows import EvalConfig, Workflow  # noqa: E402
 from hindsight.settings import settings  # noqa: E402
@@ -505,6 +506,7 @@ def main(argv: list[str] | None = None) -> int:
         "split": args.split,
         "config_path": str(loaded_cfg.path),
         "config_sha256": cfg_sha256,
+        "commitments_sha256": commitments_menu_sha256(),
         "calibrator_sha256": calibrator_sha256_if_present(
             ROOT / "configs" / "calibrator.json"
         ),
@@ -538,6 +540,15 @@ def main(argv: list[str] | None = None) -> int:
         "negative_controls": neg_ctrl_summary,
         "self_grading": None,
         "abstention_risk_coverage": None,
+        "binding_predictions": {
+            arm: {
+                **(m.get("binding_predictions") or {}),
+                "agent_minus_random_sensitivity": None,
+                "agent_minus_random_false_alarms": None,
+            }
+            for arm, m in results_by_arm.items()
+            if isinstance(m.get("binding_predictions"), dict)
+        },
         "leak_hunter": leak_hunter_summary,
         "arms": {
             arm: {

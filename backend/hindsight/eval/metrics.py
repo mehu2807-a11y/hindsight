@@ -173,6 +173,122 @@ def _score_subset(
     }
 
 
+def _rate_with_drug_ci(by_drug: dict[str, list[int]]) -> dict[str, Any]:
+    num = sum(v[0] for v in by_drug.values())
+    den = sum(v[1] for v in by_drug.values())
+    if den == 0:
+        return {"rate": None, "numerator": 0, "denominator": 0, "ci_95": [None, None]}
+    rates = [by_drug[d][0] / by_drug[d][1] for d in sorted(by_drug) if by_drug[d][1] > 0]
+    lo, hi = bootstrap_ci(rates, n_resamples=2000)
+    return {
+        "rate": round(num / den, 4),
+        "numerator": num,
+        "denominator": den,
+        "ci_95": [round(lo, 4), round(hi, 4)],
+    }
+
+
+def _pos_lookup_and_dates(
+    positives: list[Any],
+) -> tuple[set[tuple[str, str]], dict[tuple[str, str], list[dt.date]]]:
+    lookup: set[tuple[str, str]] = set()
+    dates: dict[tuple[str, str], list[dt.date]] = {}
+    for pos in positives:
+        d_u = str(getattr(pos, "drug", "") or pos.get("drug", "")).upper()
+        lbl_s = str(getattr(pos, "label_date", "") or pos.get("label_date", ""))[:10]
+        ld = dt.date.fromisoformat(lbl_s) if lbl_s else None
+        for pt in getattr(pos, "pt_set", []) or pos.get("pt_set", []):
+            key = (d_u, str(pt).lower())
+            lookup.add(key)
+            if ld is not None:
+                dates.setdefault(key, []).append(ld)
+    return lookup, dates
+
+
+def compute_commitment_metrics(
+    replay_records: list[dict[str, Any]],
+    positives: list[Any] | None = None,
+) -> dict[str, Any]:
+    """Compute Step 4 binding-prediction metrics with counts, denominators, and 95% drug CIs."""
+    c_fail: dict[str, list[int]] = {}
+    override: dict[str, list[int]] = {}
+    changed: dict[str, list[int]] = {}
+    total_commitments = 0
+    n_failed = 0
+    n_survived = 0
+    n_not_eval = 0
+    n_override = 0
+    has_ref = bool(positives)
+    pos_lookup, pos_dates = _pos_lookup_and_dates(positives or [])
+    fa_removed = 0
+    ts_lost = 0
+
+    for rec in replay_records:
+        for dos in rec.get("dossiers", []) or []:
+            dec_up = str(dos.get("decision", "")).upper()
+            if dos.get("exclude_from_paired") or dec_up in (
+                "ALREADY_LABELED",
+                "SKEPTIC_FAILED",
+                "ADVOCATE_FAILED",
+                "JUDGE_FAILED",
+            ):
+                continue
+            d_up = str(dos.get("drug") or rec.get("drug") or "").upper()
+            cf_b = c_fail.setdefault(d_up, [0, 0])
+            ov_b = override.setdefault(d_up, [0, 0])
+            ch_b = changed.setdefault(d_up, [0, 0])
+            dos_failed = 0
+            for ce in dos.get("commitments") or []:
+                if not isinstance(ce, dict):
+                    continue
+                total_commitments += 1
+                st = str(ce.get("status") or "").upper()
+                if st == "FAILED":
+                    n_failed += 1
+                    dos_failed += 1
+                    cf_b[0] += 1
+                    cf_b[1] += 1
+                elif st == "SURVIVED":
+                    n_survived += 1
+                    cf_b[1] += 1
+                else:
+                    n_not_eval += 1
+            if dos_failed > 0:
+                ov_b[1] += 1
+                if bool(dos.get("override_attempt")):
+                    ov_b[0] += 1
+                    n_override += 1
+            raw_v = str(dos.get("verdict_raw") or "").upper()
+            enf_v = str(dos.get("verdict_enforced") or "").upper()
+            ch_b[1] += 1
+            if raw_v and enf_v and raw_v != enf_v:
+                ch_b[0] += 1
+                if has_ref and raw_v == "INVESTIGATE" and enf_v != "INVESTIGATE":
+                    key = (d_up, str(dos.get("event") or "").lower())
+                    as_of_s = str(dos.get("as_of") or rec.get("as_of") or "")[:10]
+                    is_tp = False
+                    if key in pos_lookup and as_of_s:
+                        fd = dt.date.fromisoformat(as_of_s)
+                        is_tp = any(fd < ld for ld in pos_dates.get(key, []))
+                    if is_tp:
+                        ts_lost += 1
+                    else:
+                        fa_removed += 1
+
+    return {
+        "commitments_total": total_commitments,
+        "failed_count": n_failed,
+        "survived_count": n_survived,
+        "not_evaluable_count": n_not_eval,
+        "override_attempt_count": n_override,
+        "commitment_failure_rate": _rate_with_drug_ci(c_fail),
+        "override_rate": _rate_with_drug_ci(override),
+        "verdicts_changed_by_enforcement": _rate_with_drug_ci(changed),
+        "false_alarms_removed": fa_removed if has_ref else None,
+        "true_signals_lost": ts_lost if has_ref else None,
+    }
+
+
 def evaluate_arm_results(
     arm: str,
     replay_records: list[dict[str, Any]],
@@ -412,6 +528,7 @@ def evaluate_arm_results(
         "role_failures": dict(sorted(role_failures_total.items())),
         "role_failure_rates": role_failure_rates,
         "timing_by_role_ms": dict(sorted(timing_by_role_ms.items())),
+        "binding_predictions": compute_commitment_metrics(replay_records, positives or None),
         "arm_valid": arm_valid,
         "invalid_reason": invalid_reason,
         "probe_known": {
