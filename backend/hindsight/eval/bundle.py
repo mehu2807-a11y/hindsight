@@ -11,6 +11,12 @@ from typing import Any
 
 from hindsight.core.hashing import sha256_bytes
 from hindsight.gateway.evidence import get_evidence_bundle
+from hindsight.provenance.merkle import (
+    compute_merkle_root,
+    merkle_proof,
+    receipt_leaf_hash,
+    verify_merkle_proof,
+)
 from hindsight.verifier.check import normalize_ws
 
 
@@ -19,8 +25,12 @@ def export_evidence_bundle(
     gateway: Any,
     model_calls: list[dict[str, Any]] | None = None,
     out_path: str | pathlib.Path | None = None,
+    *,
+    receipts: list[dict[str, Any]] | None = None,
+    ledger_leaves: list[str] | None = None,
+    ledger_index: int = 0,
 ) -> bytes:
-    """Package dossier, cited evidence, audit log, and model calls into a verifiable zip."""
+    """Package dossier, cited evidence, audit log, and Merkle proof into a verifiable zip."""
     eids = list(dossier.get("evidence_ids") or [])
     evidence_items = get_evidence_bundle(gateway, eids)
     run_id = str(dossier.get("run_id") or "")
@@ -37,9 +47,21 @@ def export_evidence_bundle(
             "utf-8"
         ),
     }
+    if ledger_leaves:
+        leaf_list = list(ledger_leaves)
+    elif receipts:
+        leaf_list = [receipt_leaf_hash(r) for r in receipts]
+    else:
+        leaf_list = [receipt_leaf_hash(dossier)]
+    safe_idx = min(max(0, ledger_index), len(leaf_list) - 1)
+    m_root = compute_merkle_root(leaf_list)
+    m_proof = merkle_proof(leaf_list, safe_idx)
     manifest = {
         "dossier_id": dossier.get("dossier_id", ""),
         "as_of": dossier.get("as_of", ""),
+        "merkle_root": m_root,
+        "merkle_leaf_hash": leaf_list[safe_idx],
+        "merkle_proof": m_proof,
         "served_models": sorted(
             {
                 str(c.get("served_model"))
@@ -63,8 +85,12 @@ def export_evidence_bundle(
     return data
 
 
-def verify_evidence_bundle(zip_path: str | pathlib.Path) -> dict[str, Any]:
-    """Verify every file hash, evidence SHA-256, as_of date lock, and cited quote offline."""
+def verify_evidence_bundle(
+    zip_path: str | pathlib.Path,
+    *,
+    expected_merkle_root: str | None = None,
+) -> dict[str, Any]:
+    """Verify every file hash, evidence SHA-256, Merkle inclusion proof, date lock, and quote."""
     p = pathlib.Path(zip_path)
     errors: list[str] = []
     with zipfile.ZipFile(p, "r") as zf:
@@ -126,9 +152,23 @@ def verify_evidence_bundle(zip_path: str | pathlib.Path) -> dict[str, Any]:
                     f"served model mismatch: configured={cfg_m!r}, served={srv_m!r}"
                 )
 
+        m_root = str(manifest.get("merkle_root") or "")
+        m_leaf = str(manifest.get("merkle_leaf_hash") or "")
+        m_proof = manifest.get("merkle_proof")
+        if m_root and m_leaf and isinstance(m_proof, list):
+            if not verify_merkle_proof(m_leaf, m_proof, m_root):
+                errors.append("merkle inclusion proof failed against bundle merkle_root")
+            if expected_merkle_root and m_root != expected_merkle_root:
+                errors.append(
+                    f"bundle merkle_root {m_root} != expected ledger root {expected_merkle_root}"
+                )
+        elif expected_merkle_root:
+            errors.append("bundle missing merkle_root/merkle_proof required by verification")
+
     return {
         "valid": len(errors) == 0,
         "dossier_id": dossier.get("dossier_id", ""),
+        "merkle_root": m_root,
         "evidence_count": len(evidence_items),
         "errors": errors,
     }

@@ -18,6 +18,11 @@ from hindsight.eval.bundle import verify_evidence_bundle  # noqa: E402
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify a Hindsight evidence bundle zip offline")
     parser.add_argument("bundle", nargs="?", default="", help="Path to evidence_bundle_<id>.zip")
+    parser.add_argument(
+        "--ledger-merkle-root",
+        default="",
+        help="Optional sealed ledger Merkle root to verify the dossier inclusion proof against",
+    )
     args = parser.parse_args(argv)
 
     bundle_path = pathlib.Path(args.bundle) if args.bundle else None
@@ -29,7 +34,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         bundle_path = candidates[0]
 
-    res = verify_evidence_bundle(bundle_path)
+    res = verify_evidence_bundle(
+        bundle_path,
+        expected_merkle_root=args.ledger_merkle_root or None,
+    )
     print(json.dumps(res, indent=2))
     return 0 if res.get("valid") else 1
 

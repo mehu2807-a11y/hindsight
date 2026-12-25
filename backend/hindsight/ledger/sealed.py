@@ -8,18 +8,32 @@ import pathlib
 from datetime import date
 from typing import Any
 
+from hindsight.provenance.merkle import (
+    compute_merkle_root,
+    merkle_proof,
+    receipt_leaf_hash,
+    verify_merkle_proof,
+)
+
 
 def write_predictions(
     path: str | pathlib.Path,
     predictions: list[dict[str, Any]],
     as_of: str | None = None,
-) -> dict[str, str]:
+    *,
+    receipts: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     p = pathlib.Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
+    leaf_sources = receipts if receipts is not None else predictions
+    leaves = [receipt_leaf_hash(item) for item in leaf_sources]
+    merkle_root = compute_merkle_root(leaves)
     payload = {
         "sealed_date": date.today().isoformat(),
         "as_of": as_of or date.today().isoformat(),
         "disclaimer": "These cannot be evaluated until future label changes occur.",
+        "merkle_root": merkle_root,
+        "leaf_count": len(leaves),
         "predictions": predictions,
     }
     text = json.dumps(payload, indent=2, sort_keys=True)
@@ -27,7 +41,23 @@ def write_predictions(
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     sig_path = p.with_suffix(".sha256")
     sig_path.write_text(f"{digest}  {p.name}\n", encoding="utf-8")
-    return {"sha256": digest, "path": str(p), "sha256_file": str(sig_path)}
+    proofs = [merkle_proof(leaves, i) for i in range(len(leaves))] if leaves else []
+    return {
+        "sha256": digest,
+        "merkle_root": merkle_root,
+        "leaf_count": len(leaves),
+        "proofs": proofs,
+        "path": str(p),
+        "sha256_file": str(sig_path),
+    }
+
+
+def verify_dossier_against_ledger(
+    dossier: dict[str, Any],
+    proof: list[dict[str, str]],
+    expected_root: str,
+) -> bool:
+    return verify_merkle_proof(receipt_leaf_hash(dossier), proof, expected_root)
 
 
 def verify_predictions(path: str | pathlib.Path, expected_sha256: str) -> bool:
