@@ -27,6 +27,8 @@ DECISION_RANK: dict[str, int] = {
     "DISMISS": 1,
     "ALREADY_LABELED": 0,
     "JUDGE_FAILED": -1,
+    "SKEPTIC_FAILED": -1,
+    "ADVOCATE_FAILED": -1,
 }
 CONFIDENCE_RANK: dict[str, int] = {"high": 3, "medium": 2, "low": 1}
 
@@ -132,7 +134,7 @@ class JudgeAgent(Agent[JudgeOutput]):
         tr_block = ""
         if test_results:
             compact_tr = []
-            for tr in test_results[:5]:
+            for tr in test_results:
                 row = {k: v for k, v in tr.items() if k not in ("source_id", "source_date")}
                 if aliases and row.get("evidence_id"):
                     row["evidence_id"] = aliases.alias(str(row["evidence_id"]))

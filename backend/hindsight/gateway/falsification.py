@@ -189,8 +189,22 @@ def run_indication_matched_prr(
     matched = _prr_from_sets(d_up, ev_norm, as_of, ind_pids, drug_pids, event_pids)
     m_prr = matched.get("prr")
     m_a = int(matched["counts"]["a"])
+    if len(ind_pids) == 0 or m_prr is None or m_a < 3:
+        status = "NOT_EVALUABLE"
+        ne_reason = (
+            "no_matched_indication_cases"
+            if len(ind_pids) == 0
+            else ("null_prr" if m_prr is None else "too_few_cases_a_lt_3")
+        )
+        survived: bool | None = None
+    else:
+        status = "EVALUABLE"
+        ne_reason = None
+        survived = bool(m_prr >= 2.0)
     return {
         "test_name": "indication_matched_prr",
+        "status": status,
+        "not_evaluable_reason": ne_reason,
         "drug": d_up,
         "event": ev_norm,
         "as_of": as_of,
@@ -204,7 +218,7 @@ def run_indication_matched_prr(
         "prr": m_prr,
         "ror": matched.get("ror"),
         "ic025": matched.get("ic025"),
-        "survived": bool(m_prr is not None and m_prr >= 2.0 and m_a >= 3),
+        "survived": survived,
     }
 
 
@@ -231,8 +245,26 @@ def run_exclude_cosuspect(
     after = _prr_from_sets(d_up, ev_norm, as_of, kept, drug_pids, event_pids)
     a_val = int(after["counts"]["a"])
     p_val = after.get("prr")
+    if not co_up or len(kept) == 0 or p_val is None or a_val < 3:
+        status = "NOT_EVALUABLE"
+        ne_reason = (
+            "missing_cosuspect"
+            if not co_up
+            else (
+                "empty_universe"
+                if len(kept) == 0
+                else ("null_prr" if p_val is None else "too_few_cases_a_lt_3")
+            )
+        )
+        survived: bool | None = None
+    else:
+        status = "EVALUABLE"
+        ne_reason = None
+        survived = bool(p_val >= 2.0)
     return {
         "test_name": "exclude_cosuspect",
+        "status": status,
+        "not_evaluable_reason": ne_reason,
         "drug": d_up,
         "event": ev_norm,
         "as_of": as_of,
@@ -246,7 +278,7 @@ def run_exclude_cosuspect(
         "prr": p_val,
         "ror": after.get("ror"),
         "ic025": after.get("ic025"),
-        "survived": bool(p_val is not None and p_val >= 2.0 and a_val >= 3),
+        "survived": survived,
     }
 
 
@@ -282,8 +314,22 @@ def run_reporter_stratified(
     cn_a = int(cn_st["counts"]["a"])
     hp_share = round(hp_a / len(pair_pids), 4) if pair_pids else 0.0
     hp_prr = hp_st.get("prr")
+    if len(hp_pids) == 0 or hp_prr is None or hp_a < 3:
+        status = "NOT_EVALUABLE"
+        ne_reason = (
+            "no_hp_cases"
+            if len(hp_pids) == 0
+            else ("null_prr" if hp_prr is None else "too_few_cases_hp_a_lt_3")
+        )
+        survived_hp: bool | None = None
+    else:
+        status = "EVALUABLE"
+        ne_reason = None
+        survived_hp = bool(hp_prr >= 2.0)
     return {
         "test_name": "reporter_stratified",
+        "status": status,
+        "not_evaluable_reason": ne_reason,
         "drug": d_up,
         "event": ev_norm,
         "as_of": as_of,
@@ -293,7 +339,7 @@ def run_reporter_stratified(
         "consumer_a": cn_a,
         "consumer_prr": cn_st.get("prr"),
         "hp_share": hp_share,
-        "survived_in_hp": bool(hp_prr is not None and hp_prr >= 2.0 and hp_a >= 3),
+        "survived_in_hp": survived_hp,
     }
 
 
@@ -334,8 +380,12 @@ def run_dechallenge_rechallenge(
             re_n += 1
     de_known = de_y + de_n
     re_known = re_y + re_n
+    status = "EVALUABLE" if (de_known >= 3 or re_known >= 3) else "NOT_EVALUABLE"
+    ne_reason = None if status == "EVALUABLE" else "too_few_known_dechal_rechal"
     return {
         "test_name": "dechallenge_rechallenge",
+        "status": status,
+        "not_evaluable_reason": ne_reason,
         "drug": d_up,
         "event": ev_norm,
         "as_of": as_of,
@@ -410,8 +460,16 @@ def run_time_to_onset(
     else:
         pattern = "wear_out_delayed"
 
+    if len(deltas) < 3 or k_hat is None:
+        status = "NOT_EVALUABLE"
+        ne_reason = "too_few_valid_dates" if len(deltas) < 3 else "weibull_unidentifiable"
+    else:
+        status = "EVALUABLE"
+        ne_reason = None
     return {
         "test_name": "time_to_onset",
+        "status": status,
+        "not_evaluable_reason": ne_reason,
         "drug": d_up,
         "event": ev_norm,
         "as_of": as_of,
@@ -464,8 +522,22 @@ def run_duplicate_robust(
     dedup = _prr_from_sets(d_up, ev_norm, as_of, kept_pids, drug_pids, event_pids)
     a_d = int(dedup["counts"]["a"])
     p_d = dedup.get("prr")
+    if len(kept_pids) == 0 or p_d is None or a_d < 3:
+        status = "NOT_EVALUABLE"
+        ne_reason = (
+            "empty_universe"
+            if len(kept_pids) == 0
+            else ("null_prr" if p_d is None else "too_few_cases_a_lt_3")
+        )
+        survived: bool | None = None
+    else:
+        status = "EVALUABLE"
+        ne_reason = None
+        survived = bool(p_d >= 2.0)
     return {
         "test_name": "duplicate_robust",
+        "status": status,
+        "not_evaluable_reason": ne_reason,
         "drug": d_up,
         "event": ev_norm,
         "as_of": as_of,
@@ -478,7 +550,7 @@ def run_duplicate_robust(
         "prr": p_d,
         "ror": dedup.get("ror"),
         "ic025": dedup.get("ic025"),
-        "survived": bool(p_d is not None and p_d >= 2.0 and a_d >= 3),
+        "survived": survived,
     }
 
 
@@ -519,6 +591,10 @@ def run_stimulated_reporting(
     if first_pub is None or not valid_q:
         return {
             "test_name": "stimulated_reporting",
+            "status": "NOT_EVALUABLE",
+            "not_evaluable_reason": (
+                "missing_pubmed_dates" if first_pub is None else "missing_quarterly_counts"
+            ),
             "drug": d_up,
             "event": ev_norm,
             "as_of": as_of,
@@ -528,17 +604,35 @@ def run_stimulated_reporting(
             "pre_mean": None,
             "post_mean": None,
             "post_to_pre_ratio": None,
-            "stimulated_flag": False,
+            "stimulated_flag": None,
         }
 
     pre = [cnt for qd, _, cnt in valid_q if qd < first_pub]
     post = [cnt for qd, _, cnt in valid_q if qd >= first_pub]
-    pre_mean = (sum(pre) / len(pre)) if pre else 0.0
-    post_mean = (sum(post) / len(post)) if post else 0.0
+    if not pre or not post:
+        return {
+            "test_name": "stimulated_reporting",
+            "status": "NOT_EVALUABLE",
+            "not_evaluable_reason": "missing_pre_or_post_quarters",
+            "drug": d_up,
+            "event": ev_norm,
+            "as_of": as_of,
+            "first_pubmed_edat": first_pub.isoformat(),
+            "pre_quarters": len(pre),
+            "post_quarters": len(post),
+            "pre_mean": round(sum(pre) / len(pre), 4) if pre else None,
+            "post_mean": round(sum(post) / len(post), 4) if post else None,
+            "post_to_pre_ratio": None,
+            "stimulated_flag": None,
+        }
+    pre_mean = sum(pre) / len(pre)
+    post_mean = sum(post) / len(post)
     ratio = (post_mean / pre_mean) if pre_mean > 0 else (post_mean if post_mean > 0 else 0.0)
-    flagged = bool(pre and post and post_mean >= 2.0 * pre_mean and sum(post) >= 3)
+    flagged = bool(post_mean >= 2.0 * pre_mean and sum(post) >= 3)
     return {
         "test_name": "stimulated_reporting",
+        "status": "EVALUABLE",
+        "not_evaluable_reason": None,
         "drug": d_up,
         "event": ev_norm,
         "as_of": as_of,

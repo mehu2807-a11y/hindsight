@@ -226,6 +226,8 @@ def evaluate_arm_results(
     total_dossiers = 0
     total_tests_executed = 0
     already_labeled_count = 0
+    skeptic_failed_count = 0
+    advocate_failed_count = 0
     judge_failed_count = 0
     verifier_rejections = 0
     total_model_calls = 0
@@ -301,6 +303,10 @@ def evaluate_arm_results(
             dec_up = str(dos.get("decision", "")).upper()
             if dec_up == "JUDGE_FAILED":
                 judge_failed_count += 1
+            elif dec_up == "SKEPTIC_FAILED":
+                skeptic_failed_count += 1
+            elif dec_up == "ADVOCATE_FAILED":
+                advocate_failed_count += 1
             elif dec_up == "INVESTIGATE":
                 flagged_total += 1
                 flagged_known_positive += is_pos
@@ -395,7 +401,12 @@ def evaluate_arm_results(
         "n_replays": len(replay_records),
         "n_dossiers": total_dossiers,
         "already_labeled_count": already_labeled_count,
+        "skeptic_failed_count": skeptic_failed_count,
+        "advocate_failed_count": advocate_failed_count,
         "judge_failed_count": judge_failed_count,
+        "excluded_from_paired_count": (
+            skeptic_failed_count + advocate_failed_count + judge_failed_count
+        ),
         "judge_failure_rate": round(judge_failure_rate, 4),
         "role_attempts": dict(sorted(role_attempts_total.items())),
         "role_failures": dict(sorted(role_failures_total.items())),

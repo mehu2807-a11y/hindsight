@@ -1061,6 +1061,8 @@ class Workflow:
                             top_k=3,
                         )
                     ]
+                sk_failed = False
+                adv_failed = False
                 if is_already_labeled:
                     sec_lbl = str(label_out.get("section") or "").strip()
                     lbl_eids = list(label_out.get("evidence_ids") or [])
@@ -1141,6 +1143,7 @@ class Workflow:
                         except Exception as exc:
                             return StepResult(
                                 data={
+                                    "status": "SKEPTIC_FAILED",
                                     "objections": [],
                                     "test_request": [],
                                     "step_failed": True,
@@ -1156,6 +1159,10 @@ class Workflow:
                         f"skeptic:{d_up}:{ev_name}",
                         input_hash(rid, d_up, ev_name, as_of, "skeptic", arm),
                         _step_skeptic,
+                    )
+                    sk_failed = isinstance(skeptic_out, dict) and (
+                        bool(skeptic_out.get("step_failed"))
+                        or str(skeptic_out.get("status") or "").upper() == "SKEPTIC_FAILED"
                     )
 
                     if agent_selects_tests and isinstance(skeptic_out, dict):
@@ -1291,6 +1298,7 @@ class Workflow:
                         except Exception as exc:
                             return StepResult(
                                 data={
+                                    "status": "ADVOCATE_FAILED",
                                     "rebuttals": [],
                                     "overall_assessment": "See verified stats and case profile.",
                                     "counter_tests": [],
@@ -1303,11 +1311,24 @@ class Workflow:
                                 **_step_meta(advocate_agent),
                             )
 
-                    advocate_out = worker.run_step(
-                        f"advocate:{d_up}:{ev_name}",
-                        input_hash(rid, d_up, ev_name, as_of, "advocate", arm),
-                        _step_advocate,
-                    )
+                    if sk_failed:
+                        advocate_out = {
+                            "status": "SKIPPED_SKEPTIC_FAILED",
+                            "rebuttals": [],
+                            "overall_assessment": "Skipped: Skeptic call failed.",
+                            "counter_tests": [],
+                        }
+                        adv_failed = False
+                    else:
+                        advocate_out = worker.run_step(
+                            f"advocate:{d_up}:{ev_name}",
+                            input_hash(rid, d_up, ev_name, as_of, "advocate", arm),
+                            _step_advocate,
+                        )
+                        adv_failed = isinstance(advocate_out, dict) and (
+                            bool(advocate_out.get("step_failed"))
+                            or str(advocate_out.get("status") or "").upper() == "ADVOCATE_FAILED"
+                        )
 
                     if agent_selects_tests and isinstance(advocate_out, dict):
                         adv_reqs = list(advocate_out.get("counter_tests") or [])[:2]
@@ -1410,14 +1431,47 @@ class Workflow:
                                 **_step_meta(judge_agent),
                             )
 
-                    judge_out = worker.run_step(
-                        f"judge:{d_up}:{ev_name}",
-                        input_hash(rid, d_up, ev_name, as_of, "judge", arm),
-                        _step_judge,
-                    )
-                    judge_dict = dict(judge_out) if isinstance(judge_out, dict) else {}
+                    if sk_failed:
+                        judge_dict = {
+                            "decision": "SKEPTIC_FAILED",
+                            "confidence": "low",
+                            "reasons": [
+                                {
+                                    "reason": "Skeptic call failed; excluded from paired results",
+                                    "evidence_ids": [str(st_match.get("evidence_id", ""))],
+                                }
+                            ],
+                            "ic025": float(st_match.get("ic025") or 0.0),
+                            "a": int(st_match.get("counts", {}).get("a", 0)),
+                            "p_label_change_24m": 0.0,
+                            "cited_test_evidence_ids": [],
+                            "exclude_from_paired": True,
+                        }
+                    elif adv_failed:
+                        judge_dict = {
+                            "decision": "ADVOCATE_FAILED",
+                            "confidence": "low",
+                            "reasons": [
+                                {
+                                    "reason": "Advocate call failed; excluded from paired results",
+                                    "evidence_ids": [str(st_match.get("evidence_id", ""))],
+                                }
+                            ],
+                            "ic025": float(st_match.get("ic025") or 0.0),
+                            "a": int(st_match.get("counts", {}).get("a", 0)),
+                            "p_label_change_24m": 0.0,
+                            "cited_test_evidence_ids": [],
+                            "exclude_from_paired": True,
+                        }
+                    else:
+                        judge_out = worker.run_step(
+                            f"judge:{d_up}:{ev_name}",
+                            input_hash(rid, d_up, ev_name, as_of, "judge", arm),
+                            _step_judge,
+                        )
+                        judge_dict = dict(judge_out) if isinstance(judge_out, dict) else {}
 
-                    if use_dual_judge:
+                    if use_dual_judge and not sk_failed and not adv_failed:
                         sec_adapter = (
                             self.judge_secondary_adapter
                             or self.adapters_by_role.get("judge_secondary")
@@ -1598,6 +1652,9 @@ class Workflow:
                 dossier_obj["run_id"] = rid
                 dossier_obj["decision"] = judge_dict.get("decision", "MONITOR")
                 dossier_obj["confidence"] = judge_dict.get("confidence", "low")
+                dossier_obj["exclude_from_paired"] = str(
+                    dossier_obj["decision"]
+                ).upper() in ("SKEPTIC_FAILED", "ADVOCATE_FAILED", "JUDGE_FAILED")
                 dossier_obj["p_label_change_24m"] = float(
                     judge_dict.get("p_label_change_24m") or 0.0
                 )
@@ -1641,8 +1698,17 @@ class Workflow:
         already_labeled_count = sum(
             1 for d in dossiers if str(d.get("decision", "")).upper() == "ALREADY_LABELED"
         )
+        skeptic_failed_count = sum(
+            1 for d in dossiers if str(d.get("decision", "")).upper() == "SKEPTIC_FAILED"
+        )
+        advocate_failed_count = sum(
+            1 for d in dossiers if str(d.get("decision", "")).upper() == "ADVOCATE_FAILED"
+        )
         judge_failed_count = sum(
             1 for d in dossiers if str(d.get("decision", "")).upper() == "JUDGE_FAILED"
+        )
+        excluded_from_paired_count = (
+            skeptic_failed_count + advocate_failed_count + judge_failed_count
         )
         total_tests_executed = sum(int(d.get("tests_executed_count", 0)) for d in dossiers)
         served_judge_model = (
@@ -1672,7 +1738,10 @@ class Workflow:
             "arm": arm,
             "dossier_count": len(dossiers),
             "already_labeled_count": already_labeled_count,
+            "skeptic_failed_count": skeptic_failed_count,
+            "advocate_failed_count": advocate_failed_count,
             "judge_failed_count": judge_failed_count,
+            "excluded_from_paired_count": excluded_from_paired_count,
             "role_attempts": role_attempts,
             "role_failures": role_failures,
             "step_timing_by_role_ms": step_timing_by_role_ms,
