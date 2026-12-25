@@ -22,7 +22,7 @@ if str(BACKEND) not in sys.path:
 from sqlalchemy import create_engine  # noqa: E402
 
 from hindsight.agents.literature import LiteratureAgent, strip_salt_name  # noqa: E402
-from hindsight.core.config import load_final_config  # noqa: E402
+from hindsight.core.config import load_final_config, verify_config_hash  # noqa: E402
 from hindsight.data.cohort.definitions import load_split  # noqa: E402
 from hindsight.data.faers.asof import AsOfViews  # noqa: E402
 from hindsight.data.labels.dailymed import DailyMedClient  # noqa: E402
@@ -73,6 +73,7 @@ def split_ledger_predictions(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default=str(ROOT / "configs" / "final.yaml"))
+    parser.add_argument("--amendment", default=str(ROOT / "PROTOCOL_AMENDMENT.md"))
     parser.add_argument("--as-of", default="2026-09-30")
     parser.add_argument("--split", choices=["dev", "all"], default="dev")
     parser.add_argument("--max-drugs", type=int, default=5)
@@ -83,6 +84,10 @@ def main(argv: list[str] | None = None) -> int:
 
     loaded_cfg = load_final_config(args.config)
     cfg_sha256 = loaded_cfg.sha256
+    ok_hash, hash_err = verify_config_hash(cfg_sha256, args.amendment)
+    if not ok_hash:
+        print(f"make_ledger: refusing run ({hash_err}).")
+        return 1
     cfg_kwargs = loaded_cfg.eval_replay_overrides()
     args.lag_days = int(
         args.lag_days if args.lag_days is not None else loaded_cfg.data.get("lag_days", 90)

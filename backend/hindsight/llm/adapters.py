@@ -104,12 +104,18 @@ class AnthropicAdapter(BaseAdapter):
         out_tok = int(usage.get("output_tokens", 0))
         total_tok = in_tok + out_tok
         cost = estimate_cost_usd(total_tok, model_id, input_tokens=in_tok, output_tokens=out_tok)
+        served_model = (
+            str(data.get("model") or data.get("modelVersion") or "")
+            .removeprefix("models/")
+            .strip()
+        )
         return {
             "text": content,
             "tokens": total_tok,
             "input_tokens": in_tok,
             "output_tokens": out_tok,
             "cost_usd": cost,
+            "served_model": served_model,
             "raw": data,
         }
 
@@ -185,17 +191,45 @@ class OpenAIAdapter(BaseAdapter):
         out_tok = int(usage.get("completion_tokens", 0))
         total_tok = int(usage.get("total_tokens", in_tok + out_tok))
         cost = estimate_cost_usd(total_tok, model_id, input_tokens=in_tok, output_tokens=out_tok)
+        served_model = (
+            str(data.get("model") or data.get("modelVersion") or "")
+            .removeprefix("models/")
+            .strip()
+        )
         return {
             "text": content,
             "tokens": total_tok,
             "input_tokens": in_tok,
             "output_tokens": out_tok,
             "cost_usd": cost,
+            "served_model": served_model,
             "raw": data,
         }
 
 
 _FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
+
+
+MODEL_DOCUMENTED_CUTOFFS: dict[str, str] = {
+    "gemini-3.1-flash-lite": "2025-01-31",
+    "gemini-3.1-flash-lite-preview": "2025-01-31",
+    "gemini-3-flash-preview": "2025-01-31",
+    "gemini-3.5-flash": "2025-01-31",
+    "gemini-3.5-flash-lite": "2026-03-31",
+    "gemini-3.8-flash": "2026-03-31",
+    "gemini-4-hydrogen": "2026-03-31",
+    "gemini-4-argon": "2026-03-31",
+    "gemini-4-carbon": "2026-03-31",
+    "gemini-4-neon": "2026-03-31",
+    "gemini-2.5-flash": "2025-01-31",
+    "claude-sonnet-4-20250514": "2025-03-31",
+    "gpt-4o": "2023-10-31",
+}
+
+
+def documented_cutoff_for_model(model_id: str, fallback: str = "2025-01-31") -> str:
+    clean = model_id.removeprefix("models/").strip()
+    return MODEL_DOCUMENTED_CUTOFFS.get(clean, fallback)
 
 
 def _strip_json_fences(text: str) -> str:
@@ -293,6 +327,8 @@ class GoogleAdapter(BaseAdapter):
         thinking_override = parameters.get("thinkingConfig") or parameters.get("thinking_config")
         if isinstance(thinking_override, dict):
             gen_cfg["thinkingConfig"] = dict(thinking_override)
+        elif "gemini-4" in low_mid:
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
         elif "gemini-3" in low_mid and "lite" not in low_mid:
             gen_cfg["thinkingConfig"] = {"thinkingLevel": "LOW"}
         elif "gemini-2.5" in low_mid and "lite" not in low_mid and "pro" not in low_mid:
@@ -328,12 +364,14 @@ class GoogleAdapter(BaseAdapter):
         out_tok = cand_tok + thought_tok
         total_tok = int(usage.get("totalTokenCount", in_tok + out_tok))
         cost = estimate_cost_usd(total_tok, model_id, input_tokens=in_tok, output_tokens=out_tok)
+        served_model = str(data.get("modelVersion") or "").removeprefix("models/").strip()
         return {
             "text": content,
             "tokens": total_tok,
             "input_tokens": in_tok,
             "output_tokens": out_tok,
             "cost_usd": cost,
+            "served_model": served_model,
             "raw": data,
         }
 
@@ -344,9 +382,15 @@ class FakeAdapter(BaseAdapter):
     provider = "fake"
     stated_training_cutoff = "2025-03-31"
 
-    def __init__(self, outputs: dict[str, Any] | None = None, model_id: str = "fake-deterministic"):
+    def __init__(
+        self,
+        outputs: dict[str, Any] | None = None,
+        model_id: str = "fake-deterministic",
+        served_model: str | None = None,
+    ):
         self.outputs = outputs or {}
         self.model_id = model_id
+        self.served_model = served_model
         self.calls: list[dict[str, Any]] = []
 
     def complete(
@@ -382,6 +426,7 @@ class FakeAdapter(BaseAdapter):
                 "input_tokens": 30,
                 "output_tokens": 20,
                 "cost_usd": 0.0,
+                "served_model": self.served_model if self.served_model is not None else model_id,
                 "raw": {},
             }
         return {
@@ -390,6 +435,7 @@ class FakeAdapter(BaseAdapter):
             "input_tokens": 30,
             "output_tokens": 20,
             "cost_usd": 0.0,
+            "served_model": self.served_model if self.served_model is not None else model_id,
             "raw": {},
         }
 
@@ -414,5 +460,7 @@ __all__ = [
     "OpenAIAdapter",
     "GoogleAdapter",
     "FakeAdapter",
+    "MODEL_DOCUMENTED_CUTOFFS",
+    "documented_cutoff_for_model",
     "build_adapter",
 ]

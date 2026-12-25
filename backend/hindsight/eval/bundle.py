@@ -40,6 +40,13 @@ def export_evidence_bundle(
     manifest = {
         "dossier_id": dossier.get("dossier_id", ""),
         "as_of": dossier.get("as_of", ""),
+        "served_models": sorted(
+            {
+                str(c.get("served_model"))
+                for c in calls
+                if isinstance(c, dict) and c.get("served_model")
+            }
+        ),
         "file_sha256": {name: sha256_bytes(blob) for name, blob in files.items()},
     }
     files["bundle_manifest.json"] = json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8")
@@ -107,6 +114,17 @@ def verify_evidence_bundle(zip_path: str | pathlib.Path) -> dict[str, Any]:
                     errors.append(
                         f"literature quote for PMID {item.get('pmid')} not found in evidence {eid}"
                     )
+
+        model_calls = json.loads(zf.read("model_calls.json").decode("utf-8"))
+        for call in model_calls if isinstance(model_calls, list) else []:
+            if not isinstance(call, dict):
+                continue
+            cfg_m = str(call.get("model_id") or "").removeprefix("models/").strip()
+            srv_m = str(call.get("served_model") or "").removeprefix("models/").strip()
+            if cfg_m and srv_m and cfg_m != srv_m:
+                errors.append(
+                    f"served model mismatch: configured={cfg_m!r}, served={srv_m!r}"
+                )
 
     return {
         "valid": len(errors) == 0,

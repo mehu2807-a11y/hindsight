@@ -20,6 +20,10 @@ CIRCUIT_HALF_OPEN = "half_open"
 T = TypeVar("T", bound=BaseModel)
 
 
+class ModelMismatchError(RuntimeError):
+    """Raised when the provider serves a different modelVersion than configured."""
+
+
 @dataclass
 class ModelCall:
     model_id: str
@@ -27,6 +31,7 @@ class ModelCall:
     prompt: str
     as_of: str
     stated_training_cutoff: str = ""
+    served_model: str = ""
     output: dict[str, Any] | None = None
     tokens: int = 0
     cost_usd: float = 0.0
@@ -55,6 +60,7 @@ class ModelGateway:
         budget_cost_usd: float = 100.0,
         circuit_threshold: int = 3,
         circuit_cooldown_s: float = 30.0,
+        enforce_model_match: bool = True,
     ):
         self.adapter = adapter
         self.cache = cache
@@ -62,6 +68,7 @@ class ModelGateway:
         self.budget_cost_usd = budget_cost_usd
         self.circuit_threshold = circuit_threshold
         self.circuit_cooldown_s = circuit_cooldown_s
+        self.enforce_model_match = enforce_model_match
         self.stats = GatewayStats()
         self.circuit = CIRCUIT_CLOSED
         self.circuit_failures = 0
@@ -157,6 +164,9 @@ class ModelGateway:
                         prompt=prompt,
                         as_of=as_of_s,
                         stated_training_cutoff=cutoff,
+                        served_model=str(cached.get("served_model") or "")
+                        if isinstance(cached, dict)
+                        else "",
                         output=cached,
                         tokens=0,
                         cost_usd=0.0,
@@ -194,6 +204,41 @@ class ModelGateway:
 
         tokens = int(output.get("tokens", 0)) if isinstance(output, dict) else 0
         cost = float(output.get("cost_usd", 0.0)) if isinstance(output, dict) else 0.0
+        raw_served = ""
+        if isinstance(output, dict):
+            raw_served = str(output.get("served_model") or "").removeprefix("models/").strip()
+            if not raw_served and isinstance(output.get("raw"), dict):
+                raw_served = (
+                    str(output["raw"].get("modelVersion") or output["raw"].get("model") or "")
+                    .removeprefix("models/")
+                    .strip()
+                )
+        expected_clean = model_id.removeprefix("models/").strip()
+        if (
+            self.enforce_model_match
+            and raw_served
+            and expected_clean
+            and raw_served != expected_clean
+        ):
+            msg = (
+                f"Model integrity mismatch: configured={expected_clean!r} "
+                f"but provider served={raw_served!r}"
+            )
+            with self._lock:
+                self.stats.errors += 1
+                mc = ModelCall(
+                    model_id=model_id,
+                    parameters=params,
+                    prompt=prompt,
+                    as_of=as_of_s,
+                    stated_training_cutoff=cutoff,
+                    served_model=raw_served,
+                    error=msg,
+                    latency_s=time.time() - start,
+                )
+                self.history.append(mc)
+            raise ModelMismatchError(msg)
+
         latency = time.time() - start
         with self._lock:
             self.circuit = CIRCUIT_CLOSED
@@ -207,6 +252,7 @@ class ModelGateway:
                 prompt=prompt,
                 as_of=as_of_s,
                 stated_training_cutoff=cutoff,
+                served_model=raw_served,
                 output=output,
                 tokens=tokens,
                 cost_usd=cost,
@@ -273,6 +319,17 @@ class ModelGateway:
                     last_call.repair_attempts = attempt + 1
                     return last_call
         return last_call
+
+
+__all__ = [
+    "CIRCUIT_CLOSED",
+    "CIRCUIT_HALF_OPEN",
+    "CIRCUIT_OPEN",
+    "GatewayStats",
+    "ModelCall",
+    "ModelGateway",
+    "ModelMismatchError",
+]
 
 
 __all__ = [

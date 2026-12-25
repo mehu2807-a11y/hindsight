@@ -1,4 +1,4 @@
-# Hindsight configuration (pre-tuning protocol default; awaiting human reference_set.parquet)
+# Hindsight configuration (updated Step 0: exact served modelVersion pinning)
 # Update ONLY via dev-set tuning after docs/EVAL_OBJECTIVE.md and data/reference_set.parquet
 # are human-approved. Never tune on the test set.
 status: protocol_default_untuned
@@ -24,15 +24,20 @@ stage_a:
 stage_b:
   provider_default: google
   models:
-    triage: gemini-3.1-flash-lite-preview
-    label: gemini-3.1-flash-lite-preview
-    literature: gemini-3.1-flash-lite-preview
-    skeptic: gemini-2.5-flash
-    mechanism: gemini-3.1-flash-lite-preview
-    advocate: gemini-3.1-flash-lite-preview
-    judge: gemini-2.5-flash
-    writer: gemini-3.1-flash-lite-preview
-  stated_training_cutoff: "2025-01-31"
+    triage: gemini-3.1-flash-lite
+    label: gemini-3.1-flash-lite
+    literature: gemini-3.1-flash-lite
+    skeptic: gemini-4-hydrogen
+    mechanism: gemini-3.1-flash-lite
+    advocate: gemini-3.1-flash-lite
+    judge: gemini-4-hydrogen
+    judge_secondary: gemini-3.5-flash-lite
+    writer: gemini-3.1-flash-lite
+  stated_training_cutoff: "2026-03-31"
+  stated_training_cutoffs:
+    gemini-3.1-flash-lite: "2025-01-31"
+    gemini-3.5-flash-lite: "2026-03-31"
+    gemini-4-hydrogen: "2026-03-31"
   debate_rounds: 1
   max_abstracts: 5
   skeptic_severity_threshold: 2

@@ -24,7 +24,7 @@ BACKEND = ROOT / "backend"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from hindsight.core.config import load_final_config  # noqa: E402
+from hindsight.core.config import load_final_config, verify_config_hash  # noqa: E402
 from hindsight.data.cohort.definitions import load_split  # noqa: E402
 from hindsight.data.faers.asof import AsOfViews  # noqa: E402
 from hindsight.data.umls.loader import get_umls_index  # noqa: E402
@@ -122,6 +122,7 @@ def _filter_and_rank(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default=str(ROOT / "configs" / "final.yaml"))
+    parser.add_argument("--amendment", default=str(ROOT / "PROTOCOL_AMENDMENT.md"))
     parser.add_argument("--as-of", default="2018-06-30", help="FAERS snapshot date for Stage A")
     parser.add_argument("--k", type=int, default=None)
     parser.add_argument("--lag-days", type=int, default=None)
@@ -132,6 +133,10 @@ def main(argv: list[str] | None = None) -> int:
     loaded_cfg = load_final_config(args.config)
     cfg_data = loaded_cfg.data
     cfg_sha256 = loaded_cfg.sha256
+    ok_hash, hash_err = verify_config_hash(cfg_sha256, args.amendment)
+    if not ok_hash:
+        print(f"tune_dev: refusing run ({hash_err}).")
+        return 1
     args.k = int(args.k if args.k is not None else cfg_data.get("alert_budget_k", 10))
     args.lag_days = int(
         args.lag_days if args.lag_days is not None else cfg_data.get("lag_days", 90)

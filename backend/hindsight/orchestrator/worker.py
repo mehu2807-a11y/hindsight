@@ -24,6 +24,7 @@ class StepResult:
 
     data: Any
     model_id: str = ""
+    served_model: str = ""
     tokens: int = 0
     cost_usd: float = 0.0
     cache_hit: bool = False
@@ -74,6 +75,7 @@ class Worker:
                 if isinstance(output, StepResult):
                     payload_obj = output.data
                     model_id = output.model_id
+                    served_model = output.served_model
                     tokens = output.tokens
                     cost = output.cost_usd
                     cache_hit = output.cache_hit
@@ -82,6 +84,7 @@ class Worker:
                 else:
                     payload_obj = output
                     model_id = ""
+                    served_model = ""
                     tokens = 0
                     cost = float(getattr(output, "cost_usd", 0.0) or 0.0)
                     cache_hit = False
@@ -99,6 +102,7 @@ class Worker:
                     cost=cost,
                     timing_ms=elapsed_ms,
                     model_id=model_id,
+                    served_model=served_model,
                     tokens=tokens,
                     cache_hit=cache_hit,
                     verifier_passed=verifier_passed,

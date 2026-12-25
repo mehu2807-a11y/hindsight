@@ -8,8 +8,8 @@
 
 - **File:** [configs/final.yaml](configs/final.yaml) (`protocol_default_untuned`)
 - **Lag / Stage A defaults:** `lag_days: 90` (FAERS public quarterly release delay), `candidate_rule: union`, `a_min: 3`, `enable_filters: true` (`indication_overlap_max: 0.35`, product-issue/recall/medication-error filter, disease-progression/inefficacy filter).
-- **Model roles:** Google Gemini `gemini-3.1-flash-lite-preview` (`triage`, `label`, `literature`, `mechanism`, `advocate`, `writer`) and `gemini-2.5-flash` (`skeptic`, `judge`, `thinkingBudget: 0`), stated training cutoff `2025-01-31` (`MODEL_CUTOFF_GOOGLE`).
-- **SHA-256:** `24b9c66c293e692f75d36b87a36d2a050843009664ba7eca5f4847266ba00b1e`
+- **Model roles:** Google Gemini `gemini-3.1-flash-lite` (`triage`, `label`, `literature`, `mechanism`, `advocate`, `writer`, documented cutoff `2025-01-31`), `gemini-4-hydrogen` (`skeptic`, `judge` primary, documented cutoff `2026-03-31`), and `gemini-3.5-flash-lite` (`judge_secondary` abstention, documented cutoff `2026-03-31`). Live probe verified exact `served_model == model_id` match; `gemini-2.5-flash` was removed because Google silently routed it to `gemini-3.5-flash-lite`.
+- **SHA-256:** `8600194632fab70352e92a8d41479ea152b55a572a395c4042abdd699412b952`
 
 ## 2. Final Evaluation Metrics (From `docs/EVAL_OBJECTIVE.md`)
 

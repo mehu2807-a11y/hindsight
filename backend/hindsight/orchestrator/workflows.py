@@ -635,6 +635,9 @@ class Workflow:
                 return StepResult(
                     data=out.model_dump(),
                     model_id=triage_agent.last_call.model_id if triage_agent.last_call else "",
+                    served_model=(
+                        triage_agent.last_call.served_model if triage_agent.last_call else ""
+                    ),
                     tokens=triage_agent.last_call.tokens if triage_agent.last_call else 0,
                     cost_usd=triage_agent.last_call.cost_usd if triage_agent.last_call else 0.0,
                     cache_hit=triage_agent.last_call.cache_hit if triage_agent.last_call else False,
@@ -969,7 +972,32 @@ class Workflow:
                                 lessons=lsns,
                                 as_of=as_of,
                             )
-                            return StepResult(data=out.model_dump())
+                            return StepResult(
+                                data=out.model_dump(),
+                                model_id=(
+                                    skeptic_agent.last_call.model_id
+                                    if skeptic_agent.last_call
+                                    else ""
+                                ),
+                                served_model=(
+                                    skeptic_agent.last_call.served_model
+                                    if skeptic_agent.last_call
+                                    else ""
+                                ),
+                                tokens=(
+                                    skeptic_agent.last_call.tokens if skeptic_agent.last_call else 0
+                                ),
+                                cost_usd=(
+                                    skeptic_agent.last_call.cost_usd
+                                    if skeptic_agent.last_call
+                                    else 0.0
+                                ),
+                                cache_hit=(
+                                    skeptic_agent.last_call.cache_hit
+                                    if skeptic_agent.last_call
+                                    else False
+                                ),
+                            )
                         except Exception:
                             return StepResult(data={"objections": [], "test_request": []})
 
@@ -1050,7 +1078,34 @@ class Workflow:
                                 falsification_enabled=use_falsification,
                                 as_of=as_of,
                             )
-                            return StepResult(data=out.model_dump())
+                            return StepResult(
+                                data=out.model_dump(),
+                                model_id=(
+                                    advocate_agent.last_call.model_id
+                                    if advocate_agent.last_call
+                                    else ""
+                                ),
+                                served_model=(
+                                    advocate_agent.last_call.served_model
+                                    if advocate_agent.last_call
+                                    else ""
+                                ),
+                                tokens=(
+                                    advocate_agent.last_call.tokens
+                                    if advocate_agent.last_call
+                                    else 0
+                                ),
+                                cost_usd=(
+                                    advocate_agent.last_call.cost_usd
+                                    if advocate_agent.last_call
+                                    else 0.0
+                                ),
+                                cache_hit=(
+                                    advocate_agent.last_call.cache_hit
+                                    if advocate_agent.last_call
+                                    else False
+                                ),
+                            )
                         except Exception:
                             return StepResult(
                                 data={
@@ -1119,7 +1174,26 @@ class Workflow:
                             )
                             out.ic025 = float(stm.get("ic025") or 0.0)
                             out.a = int(stm.get("counts", {}).get("a", 0))
-                            return StepResult(data=out.model_dump())
+                            return StepResult(
+                                data=out.model_dump(),
+                                model_id=(
+                                    judge_agent.last_call.model_id if judge_agent.last_call else ""
+                                ),
+                                served_model=(
+                                    judge_agent.last_call.served_model
+                                    if judge_agent.last_call
+                                    else ""
+                                ),
+                                tokens=judge_agent.last_call.tokens if judge_agent.last_call else 0,
+                                cost_usd=(
+                                    judge_agent.last_call.cost_usd if judge_agent.last_call else 0.0
+                                ),
+                                cache_hit=(
+                                    judge_agent.last_call.cache_hit
+                                    if judge_agent.last_call
+                                    else False
+                                ),
+                            )
                         except Exception:
                             ic025_v = float(stm.get("ic025") or 0.0)
                             a_v = int(stm.get("counts", {}).get("a", 0))

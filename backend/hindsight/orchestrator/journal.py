@@ -32,6 +32,7 @@ class StepRecord:
     cache_hit: bool
     verifier_passed: bool
     verifier_failures: list[str]
+    served_model: str = ""
 
 
 class StepJournal:
@@ -78,6 +79,7 @@ class StepJournal:
                         output TEXT,
                         error TEXT,
                         model_id TEXT DEFAULT '',
+                        served_model TEXT DEFAULT '',
                         tokens INTEGER DEFAULT 0,
                         cost REAL DEFAULT 0,
                         timing_ms INTEGER DEFAULT 0,
@@ -108,6 +110,25 @@ class StepJournal:
                     """
                 )
             )
+            # Safe migration for pre-existing DBs lacking served_model
+            cols = (
+                [
+                    r[1]
+                    for r in conn.execute(text("PRAGMA table_info(steps)")).fetchall()
+                ]
+                if not self._is_postgres
+                else [
+                    r[0]
+                    for r in conn.execute(
+                        text(
+                            "SELECT column_name FROM information_schema.columns "
+                            "WHERE table_name = 'steps'"
+                        )
+                    ).fetchall()
+                ]
+            )
+            if "served_model" not in cols:
+                conn.execute(text("ALTER TABLE steps ADD COLUMN served_model TEXT DEFAULT ''"))
 
     def create_run(
         self,
@@ -302,7 +323,7 @@ class StepJournal:
                       AND (status = 'pending' OR (status = 'claimed' AND lease_expiry < :now))
                     RETURNING id, run_id, step_name, input_hash, status, attempt, lease_expiry,
                               output, error, model_id, tokens, cost, timing_ms, cache_hit,
-                              verifier_passed, verifier_failures
+                              verifier_passed, verifier_failures, served_model
                     """
                 ),
                 {"sid": picked[0], "exp": expiry, "now": now},
@@ -355,6 +376,7 @@ class StepJournal:
         cost: float,
         timing_ms: int,
         model_id: str = "",
+        served_model: str = "",
         tokens: int = 0,
         cache_hit: bool = False,
         verifier_passed: bool = True,
@@ -367,7 +389,7 @@ class StepJournal:
                     """
                     UPDATE steps
                     SET status='completed', output=:out, cost=:c, timing_ms=:t,
-                        model_id=:mid, tokens=:tok, cache_hit=:ch,
+                        model_id=:mid, served_model=:smid, tokens=:tok, cache_hit=:ch,
                         verifier_passed=:vp, verifier_failures=:vf, updated_at=:now
                     WHERE id=:id
                     """
@@ -377,6 +399,7 @@ class StepJournal:
                     "c": cost,
                     "t": timing_ms,
                     "mid": model_id,
+                    "smid": served_model,
                     "tok": tokens,
                     "ch": 1 if cache_hit else 0,
                     "vp": 1 if verifier_passed else 0,
@@ -424,7 +447,7 @@ class StepJournal:
                     """
                     SELECT id, run_id, step_name, input_hash, status, attempt, lease_expiry,
                            output, error, model_id, tokens, cost, timing_ms, cache_hit,
-                           verifier_passed, verifier_failures
+                           verifier_passed, verifier_failures, served_model
                     FROM steps WHERE run_id = :run ORDER BY id ASC
                     """
                 ),
@@ -552,6 +575,7 @@ class StepJournal:
             cache_hit=bool(row[13]),
             verifier_passed=bool(row[14] if row[14] is not None else 1),
             verifier_failures=json.loads(str(row[15])) if row[15] else [],
+            served_model=str(row[16] or "") if len(row) > 16 else "",
         )
 
 
