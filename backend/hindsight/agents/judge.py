@@ -128,6 +128,14 @@ class JudgeAgent(Agent[JudgeOutput]):
         return table if len(table) > 0 else None
 
     def prompt(self, **kwargs: Any) -> str:
+        if bool(kwargs.get("names_only", False)):
+            return (
+                f"Drug: {kwargs.get('drug', '')}\n"
+                f"Event: {kwargs.get('event', '')}\n"
+                "No evidence is provided. Predict decision (INVESTIGATE/MONITOR/DISMISS), "
+                "confidence (low/medium/high), p_label_change_24m (0..1), empty reasons [], "
+                "ic025=0.0, a=0."
+            )
         aliases: EvidenceAliasTable | None = kwargs.get("_aliases")
         test_results = kwargs.get("test_results") or []
         lessons = kwargs.get("lessons") or []
@@ -179,6 +187,7 @@ class JudgeAgent(Agent[JudgeOutput]):
             "label": kwargs.get("label", {}),
             "literature": kwargs.get("literature", {}),
             "mechanism": kwargs.get("mechanism", {}),
+            "names_only": bool(kwargs.get("names_only", False)),
             "as_of": kwargs.get("as_of", ""),
         }
 

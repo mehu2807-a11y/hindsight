@@ -786,6 +786,82 @@ class Workflow:
                     )
                 continue
 
+            if arm == "NAMES_ONLY":
+                for ts in chosen[: config.alert_budget_k]:
+                    ev_n = str(ts.get("event", "")).lower()
+
+                    def _step_names_only(du: str = d_up, evn: str = ev_n) -> StepResult:
+                        judge_agent.last_call = None
+                        try:
+                            out = judge_agent.run(
+                                verifier=None,
+                                run_id=rid,
+                                drug=du,
+                                event=evn,
+                                stats={},
+                                features={},
+                                objections=[],
+                                rebuttals=[],
+                                test_results=[],
+                                require_test_evidence=False,
+                                label={},
+                                literature={},
+                                mechanism={},
+                                names_only=True,
+                                as_of=as_of,
+                            )
+                            out.ic025 = 0.0
+                            out.a = 0
+                            return StepResult(data=out.model_dump(), **_step_meta(judge_agent))
+                        except ModelMismatchError:
+                            raise
+                        except Exception as exc:
+                            return StepResult(
+                                data={
+                                    "decision": "JUDGE_FAILED",
+                                    "confidence": "low",
+                                    "error_type": type(exc).__name__,
+                                    "error": str(exc)[:300],
+                                    "reasons": [],
+                                    "ic025": 0.0,
+                                    "a": 0,
+                                    "p_label_change_24m": 0.0,
+                                },
+                                failed=True,
+                                error=f"{type(exc).__name__}: {exc}",
+                                **_step_meta(judge_agent),
+                            )
+
+                    no_out = worker.run_step(
+                        f"judge:{d_up}:{ev_n}",
+                        input_hash(rid, d_up, ev_n, as_of, "names_only"),
+                        _step_names_only,
+                    )
+                    jd = dict(no_out) if isinstance(no_out, dict) else {"decision": "JUDGE_FAILED"}
+                    dec_no = str(jd.get("decision") or "JUDGE_FAILED").upper()
+                    dos_no: dict[str, Any] = {
+                        "dossier_id": input_hash(rid, d_up, ev_n, as_of, arm)[:16],
+                        "run_id": rid,
+                        "drug": d_up,
+                        "event": ev_n,
+                        "as_of": as_of,
+                        "decision": dec_no,
+                        "verdict_raw": dec_no,
+                        "verdict_enforced": dec_no,
+                        "override_attempt": False,
+                        "confidence": str(jd.get("confidence") or "low"),
+                        "p_label_change_24m": float(jd.get("p_label_change_24m") or 0.0),
+                        "priority_score": list(priority_key(jd)),
+                        "exclude_from_paired": dec_no == "JUDGE_FAILED",
+                        "evidence_ids": [],
+                        "names_only": True,
+                        "judge": jd,
+                        "time_lock_receipt": time_lock_receipt(self.gateway, rid),
+                    }
+                    self.journal.save_dossier(dos_no, run_id=rid)
+                    dossiers.append(dos_no)
+                continue
+
             # 5. Fan-out per triaged signal
             for ts in chosen[: config.alert_budget_k]:
                 reason_exhausted = budget.exhaustion_reason(

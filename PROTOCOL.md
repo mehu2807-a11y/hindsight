@@ -42,7 +42,7 @@ Alert budget: same `K` per drug per replay date across all arms. Default `K = 10
 ## Leak controls
 
 - Leak probe: before each drug's replay, ask the model (no tools, no context) whether it knows of FDA label changes for this drug, and which. Mark a positive as "probe-known" if the model names the event. Report metrics for probe-known and probe-unknown positives separately.
-- Post-cutoff cohort: SrLC changes dated after the latest stated training cutoff among models used, replayed at quarter ends before each change, reported as a separate table.
+- Post-cutoff cohort (descriptive only; does **not** prove zero leakage, see [arXiv:2608.02985](https://arxiv.org/html/2608.02985)): SrLC changes dated after the latest stated training cutoff among models used, reported alongside the `NAMES_ONLY` memorization check and masked-name (`M`) arm. We tested for memorization and cannot rule it out.
 
 ## Test-set rule
 

@@ -10,7 +10,7 @@ Hindsight replays pharmacovigilance history at any historical date under a stric
 Three guarantees:
 - **Time-locked** — every tool call carries an `as_of` date; a gateway refuses any data dated after it, with an audit log.
 - **Evidence-locked** — numbers come only from deterministic code; every claim cites a SHA-256 evidence ID and verbatim quote, checked mechanically by a Verifier.
-- **Leak-tested** — leak probe, masked-name arm (`Drug-<id>`), placebo arm, and post-cutoff cohort.
+- **Memorization-checked (not leak-free)** — names-only Judge probe (`NAMES_ONLY`), masked-name arm (`Drug-<id>`), and placebo arm (`P`). We tested for memorization and cannot rule it out; pre/post-cutoff splits are reported only as descriptive context, not proof of zero leakage ([arXiv:2608.02985](https://arxiv.org/html/2608.02985)).
 
 ## Frontends
 

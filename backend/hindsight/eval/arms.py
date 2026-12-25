@@ -15,6 +15,7 @@ ARM_A1 = "A1"  # no Skeptic
 ARM_A2 = "A2"  # no Literature
 ARM_P = "P"  # placebo
 ARM_M = "M"  # masked names
+ARM_NAMES_ONLY = "NAMES_ONLY"  # memorization probe: drug + event names only, zero evidence
 
 ALL_ARMS = [
     ARM_B0,
@@ -30,6 +31,7 @@ ALL_ARMS = [
     ARM_A2,
     ARM_P,
     ARM_M,
+    ARM_NAMES_ONLY,
 ]
 
 
@@ -51,6 +53,7 @@ __all__ = [
     "ARM_A2",
     "ARM_P",
     "ARM_M",
+    "ARM_NAMES_ONLY",
     "ALL_ARMS",
     "is_statistical_arm",
 ]
