@@ -11,11 +11,34 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from hindsight.core.ids import input_hash
 from hindsight.data.cohort.definitions import replay_dates
 from hindsight.eval.leak_probe import probe_known
 from hindsight.eval.metrics import evaluate_arm_results
 from hindsight.llm.adapters import documented_cutoff_for_model
 from hindsight.orchestrator.workflows import EvalConfig, ReplayConfig, Workflow
+
+
+def derive_eval_run_id(
+    *,
+    protocol_id: str,
+    arm: str,
+    drug: str,
+    as_of: str,
+    config_sha256: str = "",
+    model_ids: list[str] | tuple[str, ...] = (),
+) -> str:
+    """Deterministic run_id so interrupted evaluations resume cleanly from the step journal."""
+    norm_models = ",".join(sorted({str(m).strip() for m in model_ids if str(m).strip()}))
+    digest = input_hash(
+        protocol_id,
+        arm.strip().upper(),
+        drug.strip().upper(),
+        as_of.strip()[:10],
+        config_sha256.strip(),
+        norm_models,
+    )
+    return f"eval_{digest[:24]}"
 
 
 def _write_items_csv(
@@ -100,6 +123,8 @@ def run_evaluation(
     replay_overrides: dict[str, Any] | None = None,
     judge_model_id: str | None = None,
     judge_cutoff_date: str | None = None,
+    config_sha256: str = "",
+    model_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run replays over every cohort drug and replay date for one arm, then compute metrics."""
     if config.dev_or_test == "test" and not os.environ.get("PROTOCOL_FROZEN_COMMIT"):
@@ -136,6 +161,14 @@ def run_evaluation(
                 if faers_bundles_by_date is not None
                 else faers_bundle
             )
+            det_run_id = derive_eval_run_id(
+                protocol_id=config.protocol_id,
+                arm=config.arm,
+                drug=d_name,
+                as_of=T,
+                config_sha256=config_sha256,
+                model_ids=model_ids or [],
+            )
             res = workflow.replay(
                 ReplayConfig(
                     drug_set=[d_name],
@@ -143,6 +176,7 @@ def run_evaluation(
                     alert_budget_k=config.alert_budget_k,
                     lag_days=config.lag_days,
                     arm=config.arm,
+                    run_id=det_run_id,
                     masked_id_map={d_name: masked_id},
                     drug_classes={d_name: d_cls} if d_cls else {},
                     **overrides,
@@ -233,4 +267,4 @@ def run_evaluation(
     return metrics_dict
 
 
-__all__ = ["run_evaluation"]
+__all__ = ["derive_eval_run_id", "run_evaluation"]

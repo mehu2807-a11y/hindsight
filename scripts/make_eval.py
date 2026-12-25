@@ -374,6 +374,8 @@ def main(argv: list[str] | None = None) -> int:
             replay_overrides=arm_overrides,
             judge_model_id=judge_cfg_model,
             judge_cutoff_date=judge_cutoff,
+            config_sha256=cfg_sha256,
+            model_ids=sorted({settings.model_for_role(r)[1] for r in required_roles}),
         )
         if arm == "B1" and "_replay_records" in res:
             b1_replays = list(res.pop("_replay_records", []))
