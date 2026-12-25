@@ -1,0 +1,6 @@
+arm: B0
+description: Deterministic Evans PRR baseline (zero LLM calls)
+steps:
+  - case_view
+  - miner: {after: [case_view]}
+  - rank: {after: [miner], params: {criterion: evans_signal}}

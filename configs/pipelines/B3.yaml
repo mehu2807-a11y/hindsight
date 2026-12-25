@@ -1,0 +1,15 @@
+arm: B3
+description: Full Hindsight multi-agent investigation pipeline
+steps:
+  - case_view
+  - miner: {after: [case_view]}
+  - stage_a_filter: {after: [miner]}
+  - triage: {after: [stage_a_filter]}
+  - label: {after: [triage], fan_out: signal}
+  - literature: {after: [triage], fan_out: signal}
+  - mechanism: {after: [triage], fan_out: signal}
+  - skeptic: {after: [label, literature, mechanism]}
+  - advocate: {after: [skeptic]}
+  - judge: {after: [advocate]}
+  - verify: {after: [judge]}
+  - write: {after: [verify]}

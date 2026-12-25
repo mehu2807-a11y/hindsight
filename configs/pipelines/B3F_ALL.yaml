@@ -1,0 +1,16 @@
+arm: B3F_ALL
+description: Agency ablation running all 7 falsification tests
+steps:
+  - case_view
+  - miner: {after: [case_view]}
+  - stage_a_filter: {after: [miner]}
+  - triage: {after: [stage_a_filter]}
+  - label: {after: [triage], fan_out: signal}
+  - literature: {after: [triage], fan_out: signal}
+  - mechanism: {after: [triage], fan_out: signal}
+  - skeptic: {after: [label, literature, mechanism], params: {falsification_enabled: false}}
+  - falsify: {after: [skeptic], params: {mode: all}}
+  - advocate: {after: [falsify], params: {falsification_enabled: false}}
+  - judge: {after: [advocate], params: {require_test_evidence: true}}
+  - verify: {after: [judge]}
+  - write: {after: [verify]}

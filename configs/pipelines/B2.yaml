@@ -1,0 +1,8 @@
+arm: B2
+description: Single-LLM triage of B1 statistical candidates
+steps:
+  - case_view
+  - miner: {after: [case_view]}
+  - stage_a_filter: {after: [miner], params: {candidate_rule: ic025}}
+  - triage: {after: [stage_a_filter]}
+  - write: {after: [triage], fan_out: signal}

@@ -1,0 +1,7 @@
+arm: B1
+description: Deterministic IC025 > 0 baseline (zero LLM calls)
+steps:
+  - case_view
+  - miner: {after: [case_view]}
+  - stage_a_filter: {after: [miner], params: {candidate_rule: ic025, enable_filters: false}}
+  - rank: {after: [stage_a_filter], params: {criterion: ic_signal}}

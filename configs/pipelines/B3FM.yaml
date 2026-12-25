@@ -1,0 +1,17 @@
+arm: B3FM
+description: B3F + time-locked experiential memory (source_date <= T)
+steps:
+  - case_view
+  - miner: {after: [case_view]}
+  - stage_a_filter: {after: [miner]}
+  - triage: {after: [stage_a_filter]}
+  - label: {after: [triage], fan_out: signal}
+  - literature: {after: [triage], fan_out: signal}
+  - mechanism: {after: [triage], fan_out: signal}
+  - lessons: {after: [triage], fan_out: signal}
+  - skeptic: {after: [label, literature, mechanism, lessons], params: {falsification_enabled: true}}
+  - falsify: {after: [skeptic], params: {mode: agent}}
+  - advocate: {after: [falsify], params: {falsification_enabled: true}}
+  - judge: {after: [advocate], params: {require_test_evidence: true}}
+  - verify: {after: [judge]}
+  - write: {after: [verify]}
