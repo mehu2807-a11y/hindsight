@@ -179,23 +179,35 @@ def evaluate_arm_results(
     positives: list[Any],
     probe_known_map: dict[tuple[str, str], bool] | None = None,
     k: int = 10,
+    judge_cutoff_date: str | None = None,
 ) -> dict[str, Any]:
-    """Compute full metrics for an arm including probe-known/unknown splits and precision@K."""
+    """Compute full metrics for an arm including probe and pre/post-cutoff splits."""
     all_score = _score_subset(positives, replay_records, k=k)
     probe_map = probe_known_map or {}
     known_pos = []
     unknown_pos = []
+    pre_pos = []
+    post_pos = []
+    cut = (judge_cutoff_date or "")[:10]
     for pos in positives:
         drug = str(getattr(pos, "drug", "") or pos.get("drug", "")).upper()
         pts = [str(p).lower() for p in (getattr(pos, "pt_set", []) or pos.get("pt_set", []))]
+        lbl_dt_s = str(getattr(pos, "label_date", "") or pos.get("label_date", ""))[:10]
         is_known = any(probe_map.get((drug, pt), False) for pt in pts)
         if is_known:
             known_pos.append(pos)
         else:
             unknown_pos.append(pos)
+        if cut and lbl_dt_s:
+            if lbl_dt_s > cut:
+                post_pos.append(pos)
+            else:
+                pre_pos.append(pos)
 
     known_score = _score_subset(known_pos, replay_records, k=k)
     unknown_score = _score_subset(unknown_pos, replay_records, k=k)
+    pre_score = _score_subset(pre_pos, replay_records, k=k) if cut else None
+    post_score = _score_subset(post_pos, replay_records, k=k) if cut else None
 
     # Precision@K lower bound (unlabeled signals may still be real)
     pos_pairs = {
@@ -360,6 +372,25 @@ def evaluate_arm_results(
             for kk, vv in unknown_score.items()
             if kk not in ("per_drug_sensitivity", "per_drug_twd")
         },
+        "judge_cutoff_date": cut or None,
+        "pre_cutoff": (
+            {
+                kk: vv
+                for kk, vv in pre_score.items()
+                if kk not in ("per_drug_sensitivity", "per_drug_twd")
+            }
+            if pre_score is not None
+            else None
+        ),
+        "post_cutoff": (
+            {
+                kk: vv
+                for kk, vv in post_score.items()
+                if kk not in ("per_drug_sensitivity", "per_drug_twd")
+            }
+            if post_score is not None
+            else None
+        ),
         "per_drug_sensitivity": all_score["per_drug_sensitivity"],
         "per_drug_twd": all_score.get("per_drug_twd", []),
         "per_drug_metrics": per_drug_metrics,
@@ -451,6 +482,25 @@ def generate_evidence_md(
             "",
         ]
     )
+
+    if any(m.get("pre_cutoff") is not None for m in results_by_arm.values()):
+        lines.extend(
+            [
+                "### Pre-Cutoff vs Post-Cutoff Sens@K (Served Judge Model Cutoff)",
+                "",
+                "| Arm | Cutoff | Pre-Cutoff Sens@K (n) | Post-Cutoff Sens@K (n) |",
+                "|---|---|---|---|",
+            ]
+        )
+        for arm, m in results_by_arm.items():
+            pre = m.get("pre_cutoff") or {}
+            post = m.get("post_cutoff") or {}
+            lines.append(
+                f"| {arm} | `{m.get('judge_cutoff_date') or 'unset'}` | "
+                f"{float(pre.get('sensitivity', 0.0)):.3f} ({int(pre.get('n_positives', 0))}) | "
+                f"{float(post.get('sensitivity', 0.0)):.3f} ({int(post.get('n_positives', 0))}) |"
+            )
+        lines.append("")
 
     if baseline_repro:
         lines.extend(

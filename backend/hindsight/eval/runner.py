@@ -14,6 +14,7 @@ from typing import Any
 from hindsight.data.cohort.definitions import replay_dates
 from hindsight.eval.leak_probe import probe_known
 from hindsight.eval.metrics import evaluate_arm_results
+from hindsight.llm.adapters import documented_cutoff_for_model
 from hindsight.orchestrator.workflows import EvalConfig, ReplayConfig, Workflow
 
 
@@ -97,6 +98,8 @@ def run_evaluation(
     out_dir: str | pathlib.Path = "results",
     return_replay_records: bool = False,
     replay_overrides: dict[str, Any] | None = None,
+    judge_model_id: str | None = None,
+    judge_cutoff_date: str | None = None,
 ) -> dict[str, Any]:
     """Run replays over every cohort drug and replay date for one arm, then compute metrics."""
     if config.dev_or_test == "test" and not os.environ.get("PROTOCOL_FROZEN_COMMIT"):
@@ -159,15 +162,27 @@ def run_evaluation(
                     "dossiers": res.get("dossiers", []),
                     "model_stats": res.get("model_stats", {}),
                     "verifier_rejections": res.get("verifier_rejections", 0),
+                    "served_judge_model": str(res.get("served_judge_model") or ""),
                 }
             )
 
+    resolved_judge_model = judge_model_id or ""
+    if not resolved_judge_model and replay_records:
+        for rec in replay_records:
+            sm = str(rec.get("served_judge_model") or "").strip()
+            if sm:
+                resolved_judge_model = sm
+                break
+    resolved_cutoff = judge_cutoff_date or (
+        documented_cutoff_for_model(resolved_judge_model) if resolved_judge_model else None
+    )
     metrics_dict = evaluate_arm_results(
         arm=config.arm,
         replay_records=replay_records,
         positives=positives,
         probe_known_map=probe_status,
         k=config.alert_budget_k,
+        judge_cutoff_date=resolved_cutoff,
     )
     arm_dir = pathlib.Path(out_dir) / config.protocol_id / config.arm
     arm_dir.mkdir(parents=True, exist_ok=True)

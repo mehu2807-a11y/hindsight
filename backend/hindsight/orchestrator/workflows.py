@@ -1373,6 +1373,11 @@ class Workflow:
             1 for d in dossiers if str(d.get("decision", "")).upper() == "ALREADY_LABELED"
         )
         total_tests_executed = sum(int(d.get("tests_executed_count", 0)) for d in dossiers)
+        served_judge_model = (
+            judge_agent.last_call.served_model
+            if judge_agent.last_call and judge_agent.last_call.served_model
+            else ""
+        )
         final_status = "partial_result" if partial_reason else "completed"
         result_summary = {
             "run_id": rid,
@@ -1383,6 +1388,7 @@ class Workflow:
             "dossier_count": len(dossiers),
             "already_labeled_count": already_labeled_count,
             "total_tests_executed": total_tests_executed,
+            "served_judge_model": served_judge_model,
             "lessons_written": lessons_written,
             "dossiers": dossiers,
             "verifier_rejections": verifier.rejection_counter,

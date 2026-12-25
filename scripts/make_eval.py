@@ -289,6 +289,14 @@ def main(argv: list[str] | None = None) -> int:
         adapters_by_role=adapters_by_role or None,
     )
 
+    from hindsight.llm.adapters import documented_cutoff_for_model  # noqa: E402
+
+    judge_cfg_model = str(
+        (cfg_data.get("models") or {}).get("judge") or settings.model_for_role("judge")[1]
+    )
+    judge_cutoff = documented_cutoff_for_model(
+        judge_cfg_model, fallback=settings.latest_model_cutoff()
+    )
     results_by_arm: dict[str, dict[str, Any]] = {}
     b1_replays: list[dict[str, Any]] = []
     # Run B3F before B3F_RAND when both are requested so B3F_RAND matches its test budget
@@ -320,6 +328,8 @@ def main(argv: list[str] | None = None) -> int:
             out_dir=results_root,
             return_replay_records=(arm == "B1"),
             replay_overrides=arm_overrides,
+            judge_model_id=judge_cfg_model,
+            judge_cutoff_date=judge_cutoff,
         )
         if arm == "B1" and "_replay_records" in res:
             b1_replays = list(res.pop("_replay_records", []))
@@ -334,7 +344,22 @@ def main(argv: list[str] | None = None) -> int:
             results_by_arm["B1"].get("per_drug_sensitivity", []),
         )
 
-    post_cutoff = post_cutoff_positives(positives, settings.latest_model_cutoff())
+    post_cutoff = post_cutoff_positives(positives, judge_cutoff)
+    pre_post_cutoff = {
+        "judge_model_id": judge_cfg_model,
+        "judge_cutoff_date": judge_cutoff,
+        "n_pre_cutoff_positives": sum(
+            1 for p in positives if p.label_date and p.label_date[:10] <= judge_cutoff
+        ),
+        "n_post_cutoff_positives": len(post_cutoff),
+        "by_arm": {
+            arm: {
+                "pre_cutoff": m.get("pre_cutoff"),
+                "post_cutoff": m.get("post_cutoff"),
+            }
+            for arm, m in results_by_arm.items()
+        },
+    }
     baseline_repro = reproduce_ic_baseline(b1_replays, pos_subset, k=args.k)
     baseline_repro["cohort_scope"] = args.split
     baseline_repro["n_drugs"] = len(cohort_subset)
@@ -377,7 +402,9 @@ def main(argv: list[str] | None = None) -> int:
             }
         ),
         "latest_stated_cutoff": settings.latest_model_cutoff(),
+        "judge_cutoff_date": judge_cutoff,
         "post_cutoff_positive_count": len(post_cutoff),
+        "pre_post_cutoff": pre_post_cutoff,
         "paired_bootstrap_b3_vs_b1": paired_b3_vs_b1,
         "agency_ablation": agency_ablation,
         "arms": {

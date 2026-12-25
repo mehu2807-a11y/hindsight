@@ -46,4 +46,52 @@ def post_cutoff_positives(positives: list[Positive], cutoff_date: str) -> list[P
     return [p for p in positives if p.label_date and p.label_date > cutoff_date]
 
 
-__all__ = ["Positive", "load_reference_set", "post_cutoff_positives"]
+def cutoff_split_tag(label_date: str, cutoff_date: str) -> str:
+    """Tag a label-change date as pre_cutoff, post_cutoff, or unknown."""
+    ld = (label_date or "")[:10]
+    cd = (cutoff_date or "")[:10]
+    if not ld or not cd:
+        return "unknown"
+    return "post_cutoff" if ld > cd else "pre_cutoff"
+
+
+def split_pre_post_cutoff(
+    positives: list[Positive], cutoff_date: str
+) -> tuple[list[Positive], list[Positive]]:
+    """Partition positives into (pre_cutoff, post_cutoff) using the served Judge cutoff."""
+    pre: list[Positive] = []
+    post: list[Positive] = []
+    for p in positives:
+        tag = cutoff_split_tag(p.label_date, cutoff_date)
+        if tag == "post_cutoff":
+            post.append(p)
+        elif tag == "pre_cutoff":
+            pre.append(p)
+    return (pre, post)
+
+
+def tag_positives_by_cutoff(
+    positives: list[Positive], cutoff_date: str
+) -> list[dict[str, Any]]:
+    """Return positives tagged with pre_cutoff/post_cutoff against the Judge cutoff date."""
+    return [
+        {
+            "drug": p.drug,
+            "pt_set": list(p.pt_set),
+            "section": p.section,
+            "label_date": p.label_date,
+            "cutoff_split": cutoff_split_tag(p.label_date, cutoff_date),
+            "judge_cutoff_date": cutoff_date[:10],
+        }
+        for p in positives
+    ]
+
+
+__all__ = [
+    "Positive",
+    "load_reference_set",
+    "post_cutoff_positives",
+    "cutoff_split_tag",
+    "split_pre_post_cutoff",
+    "tag_positives_by_cutoff",
+]
