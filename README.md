@@ -1,0 +1,54 @@
+# Hindsight
+
+[![CI](https://img.shields.io/badge/CI-workflow%20configured%20(unpushed)-lightgrey)](.github/workflows/ci.yml)
+[![Nightly Fresh Clone](https://img.shields.io/badge/fresh--clone-workflow%20configured%20(unpushed)-lightgrey)](.github/workflows/nightly-fresh-clone.yml)
+
+Would our AI agents have caught this drug's side effect before the FDA did?
+
+Hindsight replays pharmacovigilance history at any historical date under a strict **time lock**, investigates drug–event signals with a multi-agent team, and scores itself against FDA label changes that actually happened later.
+
+Three guarantees:
+- **Time-locked** — every tool call carries an `as_of` date; a gateway refuses any data dated after it, with an audit log.
+- **Evidence-locked** — numbers come only from deterministic code; every claim cites a SHA-256 evidence ID and verbatim quote, checked mechanically by a Verifier.
+- **Leak-tested** — leak probe, masked-name arm (`Drug-<id>`), placebo arm, and post-cutoff cohort.
+
+## Frontends
+
+- **`web/` (primary workbench):** Next.js 16.5.3 + React 19.3.1 + Recharts 3.11.3 (`http://127.0.0.1:3000/`).
+- **`site/` (zero-build customer portal):** Standalone HTML/CSS/JS showcase & interactive workflow UI served directly by FastAPI at `http://127.0.0.1:8000/portal/`.
+
+## Live URL
+
+Set `LIVE_URL` in `.env` after cloud deployment (currently local only: `http://127.0.0.1:8000/portal/` and `http://127.0.0.1:3000/`).
+
+## 2-minute quickstart (no keys, replay mode)
+
+```bash
+make demo            # start Docker Compose with cached responses
+open http://localhost/
+```
+
+Pick a cohort drug, drag the date slider in the Time Machine, and see what Hindsight flagged. See `JUDGES.md` for 1-, 5-, and 15-minute paths.
+
+## Full setup
+
+```bash
+make data            # download FAERS quarters (2012Q4+), build DuckDB/Parquet as-of views
+make eval            # run the evaluation harness across arms (supports GOOGLE_API_KEY, ANTHROPIC_API_KEY, or OPENAI_API_KEY)
+make reproduce-eval  # regenerate tables and EVIDENCE.md from cached results
+make demo-kill       # start a durable run, SIGKILL a worker mid-step, verify resume
+make verify-bundle BUNDLE=path/to/evidence_bundle.zip
+```
+
+Installable Python library (`hindsight-pv`) for standalone gateway & disproportionality stats:
+
+```bash
+pip install ./backend
+```
+
+See `ARCHITECTURE.md` for the repo map, `PROTOCOL.md` for the evaluation design, `docs/EVAL_OBJECTIVE.md` for the tuning objective, `DATA.md` for verified data formats, `AUDIT_REPORT.md` for the audit report, and `EVIDENCE.md` for metric limitations.
+
+---
+
+**Research tool. Signals are hypotheses, not causal findings. Not medical advice.**  
+See `SAFETY.md`.
