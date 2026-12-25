@@ -93,9 +93,9 @@ class Settings:
     openfda_api_key: str = ""
     admin_token: str = ""
 
-    # Budgets
-    budget_tokens: int = 1_000_000
-    budget_cost_usd: float = 100.0
+    # Budgets (per arm, from zero-failure 3-drug B3 pilot: 2,975 tok & $0.001648/dos x 6,120 x 1.5)
+    budget_tokens: int = 28_000_000
+    budget_cost_usd: float = 16.0
     budget_wall_clock_seconds: int = 3600
 
     # Protocol

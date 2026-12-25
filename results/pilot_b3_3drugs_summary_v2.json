@@ -1,0 +1,62 @@
+{
+  "split": "dev",
+  "arm": "B3",
+  "status": "complete",
+  "config_sha256": "9c39484fe511752712e7236b8ab156bcd0c2f0f586d2bfb887f7a6700bd5dd3e",
+  "served_models": [
+    "gemini-3.1-flash-lite"
+  ],
+  "judge_cutoff_date": "2025-01-31",
+  "run_ids": [
+    "eval_0ee1c6a0324f97efb6daced8",
+    "eval_6d3e0c869448deb91251dd66",
+    "eval_7cd727a7ba1c7c96d711f32a"
+  ],
+  "n_replays": 3,
+  "n_dossiers": 21,
+  "partial_replay_count": 0,
+  "judge_failed_count": 0,
+  "judge_failure_rate": 0.0,
+  "role_attempts": {
+    "advocate": 21,
+    "judge": 21,
+    "label": 21,
+    "literature": 21,
+    "mechanism": 21,
+    "skeptic": 21,
+    "triage": 3
+  },
+  "role_failures": {},
+  "role_failure_rates": {
+    "advocate": 0.0,
+    "judge": 0.0,
+    "label": 0.0,
+    "literature": 0.0,
+    "mechanism": 0.0,
+    "skeptic": 0.0,
+    "triage": 0.0
+  },
+  "arm_valid": true,
+  "invalid_reason": null,
+  "journal_steps": 135,
+  "journal_tokens_total": 62474,
+  "tokens_per_dossier": 2974.95,
+  "journal_cost_usd": 0.034607,
+  "pilot_resume_new_calls_cost_usd": 0.002413,
+  "cost_per_dossier_usd": 0.001648,
+  "pilot_resume_wall_clock_s": 15.99,
+  "latency_per_replay_s_resumed": 3.9459,
+  "sum_journal_step_timing_ms": 418637,
+  "journal_timing_by_role_ms": {
+    "advocate": 207182,
+    "case_view": 57,
+    "judge": 58824,
+    "label": 0,
+    "literature": 0,
+    "mechanism": 4754,
+    "signal_miner": 6,
+    "skeptic": 143758,
+    "triage": 4056
+  },
+  "note": "Repeated 3-drug dev B3 pilot reusing completed journal steps and re-running the 3 cleared 429 steps (skeptic:PARATHYROID HORMONE:pharyngeal oedema, skeptic:PANOBINOSTAT LACTATE:fatigue, judge:PANOBINOSTAT LACTATE:fatigue) with --max-workers 3 --max-rpm 14."
+}

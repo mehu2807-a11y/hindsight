@@ -51,16 +51,40 @@ class GatewayStats:
     errors: int = 0
 
 
+class SharedRateLimiter:
+    """Thread-safe pacing limiter (requests per minute) shared across parallel replays."""
+
+    def __init__(self, max_rpm: float = 60.0) -> None:
+        self.max_rpm = float(max_rpm)
+        self._min_interval_s = (60.0 / self.max_rpm) if self.max_rpm > 0 else 0.0
+        self._lock = threading.Lock()
+        self._next_allowed = 0.0
+
+    def acquire(self) -> float:
+        """Reserve the next request slot and sleep outside the lock if needed. Returns wait_s."""
+        if self._min_interval_s <= 0.0:
+            return 0.0
+        with self._lock:
+            now = time.monotonic()
+            scheduled = max(now, self._next_allowed)
+            self._next_allowed = scheduled + self._min_interval_s
+            wait_s = scheduled - now
+        if wait_s > 0.0:
+            time.sleep(wait_s)
+        return wait_s
+
+
 class ModelGateway:
     def __init__(
         self,
         adapter: Any,
         cache: Any = None,
-        budget_tokens: int = 1_000_000,
-        budget_cost_usd: float = 100.0,
+        budget_tokens: int = 28_000_000,
+        budget_cost_usd: float = 16.0,
         circuit_threshold: int = 3,
         circuit_cooldown_s: float = 30.0,
         enforce_model_match: bool = True,
+        rate_limiter: SharedRateLimiter | None = None,
     ):
         self.adapter = adapter
         self.cache = cache
@@ -69,6 +93,7 @@ class ModelGateway:
         self.circuit_threshold = circuit_threshold
         self.circuit_cooldown_s = circuit_cooldown_s
         self.enforce_model_match = enforce_model_match
+        self.rate_limiter = rate_limiter
         self.stats = GatewayStats()
         self.circuit = CIRCUIT_CLOSED
         self.circuit_failures = 0
@@ -177,6 +202,8 @@ class ModelGateway:
                     self.history.append(mc)
                     return mc
 
+        if self.rate_limiter is not None:
+            self.rate_limiter.acquire()
         start = time.time()
         try:
             output = active_adapter.complete(
@@ -331,14 +358,5 @@ __all__ = [
     "ModelCall",
     "ModelGateway",
     "ModelMismatchError",
-]
-
-
-__all__ = [
-    "ModelGateway",
-    "ModelCall",
-    "GatewayStats",
-    "CIRCUIT_OPEN",
-    "CIRCUIT_CLOSED",
-    "CIRCUIT_HALF_OPEN",
+    "SharedRateLimiter",
 ]

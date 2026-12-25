@@ -133,17 +133,27 @@ _TRACKED_AGENT_ROLES: frozenset[str] = frozenset(
 
 def _summarize_role_steps(
     journal: StepJournal, run_id: str
-) -> tuple[dict[str, int], dict[str, int]]:
+) -> tuple[dict[str, int], dict[str, int], dict[str, int], dict[str, int]]:
     attempts: Counter[str] = Counter()
     failures: Counter[str] = Counter()
+    timings_by_role: Counter[str] = Counter()
+    step_timings: dict[str, int] = {}
     for step in journal.list_steps(run_id):
+        ms = int(step.timing_ms or 0)
+        step_timings[step.step_name] = ms
         role = step.step_name.split(":", 1)[0].strip()
+        timings_by_role[role] += ms
         if role not in _TRACKED_AGENT_ROLES:
             continue
         attempts[role] += 1
         if step.status == "failed":
             failures[role] += 1
-    return dict(sorted(attempts.items())), dict(sorted(failures.items()))
+    return (
+        dict(sorted(attempts.items())),
+        dict(sorted(failures.items())),
+        dict(sorted(timings_by_role.items())),
+        step_timings,
+    )
 
 
 def _index_by_case(rows: list[dict[str, Any]]) -> dict[int, list[dict[str, Any]]]:
@@ -1640,7 +1650,9 @@ class Workflow:
             if judge_agent.last_call and judge_agent.last_call.served_model
             else ""
         )
-        role_attempts, role_failures = _summarize_role_steps(self.journal, rid)
+        role_attempts, role_failures, step_timing_by_role_ms, step_timings_ms = (
+            _summarize_role_steps(self.journal, rid)
+        )
         model_errors_count = max(0, self.model_gateway.stats.errors - stats_start[4])
         replay_errors: list[str] = [
             f"{mc.model_id}: {mc.error}"
@@ -1663,6 +1675,8 @@ class Workflow:
             "judge_failed_count": judge_failed_count,
             "role_attempts": role_attempts,
             "role_failures": role_failures,
+            "step_timing_by_role_ms": step_timing_by_role_ms,
+            "step_timings_ms": step_timings_ms,
             "total_tests_executed": total_tests_executed,
             "served_judge_model": served_judge_model,
             "lessons_written": lessons_written,

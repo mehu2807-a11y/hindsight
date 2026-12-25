@@ -237,6 +237,7 @@ def evaluate_arm_results(
     per_drug_cost: dict[str, float] = {}
     role_attempts_total: dict[str, int] = {}
     role_failures_total: dict[str, int] = {}
+    timing_by_role_ms: dict[str, int] = {}
 
     for rec in replay_records:
         rec_drug = str(rec.get("drug", "")).upper()
@@ -248,6 +249,8 @@ def evaluate_arm_results(
             role_attempts_total[str(r_k)] = role_attempts_total.get(str(r_k), 0) + int(r_v or 0)
         for r_k, r_v in (rec.get("role_failures") or {}).items():
             role_failures_total[str(r_k)] = role_failures_total.get(str(r_k), 0) + int(r_v or 0)
+        for r_k, r_v in (rec.get("step_timing_by_role_ms") or {}).items():
+            timing_by_role_ms[str(r_k)] = timing_by_role_ms.get(str(r_k), 0) + int(r_v or 0)
         ms = rec.get("model_stats", {}) or {}
         rec_cost = float(ms.get("total_cost_usd", 0.0))
         total_cost += rec_cost
@@ -397,6 +400,7 @@ def evaluate_arm_results(
         "role_attempts": dict(sorted(role_attempts_total.items())),
         "role_failures": dict(sorted(role_failures_total.items())),
         "role_failure_rates": role_failure_rates,
+        "timing_by_role_ms": dict(sorted(timing_by_role_ms.items())),
         "arm_valid": arm_valid,
         "invalid_reason": invalid_reason,
         "probe_known": {

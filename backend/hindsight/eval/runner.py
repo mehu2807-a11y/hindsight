@@ -9,6 +9,7 @@ import os
 import pathlib
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from hindsight.core.ids import input_hash
@@ -105,6 +106,65 @@ def _write_items_csv(
                 )
 
 
+def _build_replay_tasks(
+    drugs: list[dict[str, Any]], max_dates: int
+) -> list[tuple[str, str, str, str]]:
+    tasks: list[tuple[str, str, str, str]] = []
+    for idx, drug_info in enumerate(drugs, start=1):
+        d_name = str(drug_info.get("ingredient") or drug_info.get("drug") or "").upper()
+        masked_id = str(drug_info.get("drug_id") or f"Drug-{idx:02d}")
+        d_cls = str(drug_info.get("drug_class") or "")
+        app_dt = str(drug_info.get("approval_date") or "2016-01-01")
+        dates = drug_info.get("replay_dates") or replay_dates(app_dt, end="2019-12-31")
+        if max_dates > 0:
+            dates = list(dates)[:max_dates]
+        for T in dates:
+            tasks.append((d_name, masked_id, d_cls, T))
+    return tasks
+
+
+def _format_replay_record(
+    d_name: str, as_of: str, wall_s: float, res: dict[str, Any]
+) -> dict[str, Any]:
+    ms_res = res.get("model_stats", {}) or {}
+    rec_errors = list(res.get("errors") or [])
+    ms_err_cnt = int(ms_res.get("errors") or 0)
+    if ms_err_cnt > 0 and not rec_errors:
+        rec_errors = [f"model_stats.errors={ms_err_cnt}"]
+    return {
+        "run_id": str(res.get("run_id") or ""),
+        "drug": d_name,
+        "as_of": as_of,
+        "status": str(res.get("status") or "completed"),
+        "partial_reason": res.get("partial_reason"),
+        "errors": rec_errors,
+        "wall_clock_s": wall_s,
+        "dossiers": res.get("dossiers", []),
+        "model_stats": ms_res,
+        "verifier_rejections": res.get("verifier_rejections", 0),
+        "served_judge_model": str(res.get("served_judge_model") or ""),
+        "role_attempts": dict(res.get("role_attempts") or {}),
+        "role_failures": dict(res.get("role_failures") or {}),
+        "step_timing_by_role_ms": dict(res.get("step_timing_by_role_ms") or {}),
+    }
+
+
+def _execute_replay_tasks(
+    tasks: list[tuple[str, str, str, str]],
+    run_one: Callable[[tuple[str, str, str, str]], dict[str, Any]],
+    max_workers: int,
+) -> list[dict[str, Any]]:
+    workers = max(1, int(max_workers or 1))
+    if workers <= 1 or len(tasks) <= 1:
+        records = [run_one(t) for t in tasks]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            records = list(pool.map(run_one, tasks))
+    # Sort deterministically so parallel output is identical to sequential execution
+    records.sort(key=lambda r: (str(r.get("drug", "")), str(r.get("as_of", ""))))
+    return records
+
+
 def run_evaluation(
     workflow: Workflow,
     config: EvalConfig,
@@ -125,6 +185,7 @@ def run_evaluation(
     judge_cutoff_date: str | None = None,
     config_sha256: str = "",
     model_ids: list[str] | None = None,
+    max_workers: int = 1,
 ) -> dict[str, Any]:
     """Run replays over every cohort drug and replay date for one arm, then compute metrics."""
     if config.dev_or_test == "test" and not os.environ.get("PROTOCOL_FROZEN_COMMIT"):
@@ -134,7 +195,6 @@ def run_evaluation(
 
     drugs = cohort_drugs or []
     positives = reference_positives or []
-    replay_records: list[dict[str, Any]] = []
     probe_status: dict[tuple[str, str], bool] = {}
 
     if config.arm.upper() not in ("B0", "B1"):
@@ -146,70 +206,46 @@ def run_evaluation(
                     probe_status[(d, pt_low)] = probe_known(workflow.model_gateway, d, pt_low)
 
     overrides = dict(replay_overrides or {})
-    for idx, drug_info in enumerate(drugs, start=1):
-        d_name = str(drug_info.get("ingredient") or drug_info.get("drug") or "").upper()
-        masked_id = str(drug_info.get("drug_id") or f"Drug-{idx:02d}")
-        d_cls = str(drug_info.get("drug_class") or "")
-        app_dt = str(drug_info.get("approval_date") or "2016-01-01")
-        dates = drug_info.get("replay_dates") or replay_dates(app_dt, end="2019-12-31")
-        if max_dates > 0:
-            dates = list(dates)[:max_dates]
-        for T in dates:
-            t0 = time.time()
-            active_bundle = (
-                (faers_bundles_by_date or {}).get(T)
-                if faers_bundles_by_date is not None
-                else faers_bundle
-            )
-            det_run_id = derive_eval_run_id(
-                protocol_id=config.protocol_id,
+    tasks = _build_replay_tasks(drugs, max_dates=max_dates)
+
+    def _run_one(task: tuple[str, str, str, str]) -> dict[str, Any]:
+        d_name, masked_id, d_cls, T = task
+        t0 = time.time()
+        active_bundle = (
+            (faers_bundles_by_date or {}).get(T)
+            if faers_bundles_by_date is not None
+            else faers_bundle
+        )
+        det_run_id = derive_eval_run_id(
+            protocol_id=config.protocol_id,
+            arm=config.arm,
+            drug=d_name,
+            as_of=T,
+            config_sha256=config_sha256,
+            model_ids=model_ids or [],
+        )
+        res = workflow.replay(
+            ReplayConfig(
+                drug_set=[d_name],
+                T=T,
+                alert_budget_k=config.alert_budget_k,
+                lag_days=config.lag_days,
                 arm=config.arm,
-                drug=d_name,
-                as_of=T,
-                config_sha256=config_sha256,
-                model_ids=model_ids or [],
-            )
-            res = workflow.replay(
-                ReplayConfig(
-                    drug_set=[d_name],
-                    T=T,
-                    alert_budget_k=config.alert_budget_k,
-                    lag_days=config.lag_days,
-                    arm=config.arm,
-                    run_id=det_run_id,
-                    masked_id_map={d_name: masked_id},
-                    drug_classes={d_name: d_cls} if d_cls else {},
-                    **overrides,
-                ),
-                faers_bundle=active_bundle,
-                labels_by_drug=labels_by_drug,
-                pubmed_by_pair=pubmed_by_pair,
-                label_fetcher=label_fetcher,
-                pubmed_fetcher=pubmed_fetcher,
-                drug_aliases=drug_aliases,
-            )
-            ms_res = res.get("model_stats", {}) or {}
-            rec_errors = list(res.get("errors") or [])
-            ms_err_cnt = int(ms_res.get("errors") or 0)
-            if ms_err_cnt > 0 and not rec_errors:
-                rec_errors = [f"model_stats.errors={ms_err_cnt}"]
-            replay_records.append(
-                {
-                    "run_id": str(res.get("run_id") or ""),
-                    "drug": d_name,
-                    "as_of": T,
-                    "status": str(res.get("status") or "completed"),
-                    "partial_reason": res.get("partial_reason"),
-                    "errors": rec_errors,
-                    "wall_clock_s": time.time() - t0,
-                    "dossiers": res.get("dossiers", []),
-                    "model_stats": ms_res,
-                    "verifier_rejections": res.get("verifier_rejections", 0),
-                    "served_judge_model": str(res.get("served_judge_model") or ""),
-                    "role_attempts": dict(res.get("role_attempts") or {}),
-                    "role_failures": dict(res.get("role_failures") or {}),
-                }
-            )
+                run_id=det_run_id,
+                masked_id_map={d_name: masked_id},
+                drug_classes={d_name: d_cls} if d_cls else {},
+                **overrides,
+            ),
+            faers_bundle=active_bundle,
+            labels_by_drug=labels_by_drug,
+            pubmed_by_pair=pubmed_by_pair,
+            label_fetcher=label_fetcher,
+            pubmed_fetcher=pubmed_fetcher,
+            drug_aliases=drug_aliases,
+        )
+        return _format_replay_record(d_name, T, time.time() - t0, res)
+
+    replay_records = _execute_replay_tasks(tasks, _run_one, max_workers=max_workers)
 
     resolved_judge_model = judge_model_id or ""
     if not resolved_judge_model and replay_records:

@@ -39,7 +39,7 @@ from hindsight.eval.runner import run_evaluation  # noqa: E402
 from hindsight.gateway.time_lock import TimeLockGateway  # noqa: E402
 from hindsight.llm.adapters import BaseAdapter, FakeAdapter, build_adapter  # noqa: E402
 from hindsight.llm.cache import ResponseCache  # noqa: E402
-from hindsight.llm.gateway import ModelGateway  # noqa: E402
+from hindsight.llm.gateway import ModelGateway, SharedRateLimiter  # noqa: E402
 from hindsight.orchestrator.journal import StepJournal  # noqa: E402
 from hindsight.orchestrator.workflows import EvalConfig, Workflow  # noqa: E402
 from hindsight.settings import settings  # noqa: E402
@@ -112,6 +112,18 @@ def main(argv: list[str] | None = None) -> int:
         "--out-dir",
         default="",
         help="Override output results directory (defaults to results/)",
+    )
+    parser.add_argument(
+        "--max-workers",
+        type=int,
+        default=1,
+        help="Parallel replay workers per arm (default: 1)",
+    )
+    parser.add_argument(
+        "--max-rpm",
+        type=float,
+        default=0.0,
+        help="Shared LLM rate limit in requests/min across workers (0 = unlimited)",
     )
     args = parser.parse_args(argv)
 
@@ -299,11 +311,13 @@ def main(argv: list[str] | None = None) -> int:
             max_concurrency=settings.concurrency_ncbi,
         )
 
+    shared_limiter = SharedRateLimiter(max_rpm=args.max_rpm) if args.max_rpm > 0 else None
     mg = ModelGateway(
         adapter=adapter,
         cache=cache,
         budget_tokens=settings.budget_tokens,
         budget_cost_usd=settings.budget_cost_usd,
+        rate_limiter=shared_limiter,
     )
     gw = TimeLockGateway(str(data_dir / "eval_gateway.db"))
     engine = create_engine(f"sqlite:///{(data_dir / 'eval_journal.db').as_posix()}")
@@ -341,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
             cache=cache,
             budget_tokens=int(arm_overrides["budget_tokens"]),
             budget_cost_usd=float(arm_overrides["budget_cost_usd"]),
+            rate_limiter=shared_limiter,
         )
         wf = Workflow(
             gateway=gw,
@@ -376,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
             judge_cutoff_date=judge_cutoff,
             config_sha256=cfg_sha256,
             model_ids=sorted({settings.model_for_role(r)[1] for r in required_roles}),
+            max_workers=args.max_workers,
         )
         if arm == "B1" and "_replay_records" in res:
             b1_replays = list(res.pop("_replay_records", []))
