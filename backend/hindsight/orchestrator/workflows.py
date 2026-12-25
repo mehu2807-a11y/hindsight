@@ -104,6 +104,48 @@ class EvalConfig:
     lag_days: int = 90
 
 
+def _step_meta(agent: Any) -> dict[str, Any]:
+    lc = getattr(agent, "last_call", None)
+    if lc is None:
+        return {}
+    return {
+        "model_id": lc.model_id,
+        "served_model": lc.served_model,
+        "tokens": lc.tokens,
+        "cost_usd": lc.cost_usd,
+        "cache_hit": lc.cache_hit,
+    }
+
+
+_TRACKED_AGENT_ROLES: frozenset[str] = frozenset(
+    {
+        "triage",
+        "label",
+        "literature",
+        "skeptic",
+        "mechanism",
+        "advocate",
+        "judge",
+        "judge_secondary",
+    }
+)
+
+
+def _summarize_role_steps(
+    journal: StepJournal, run_id: str
+) -> tuple[dict[str, int], dict[str, int]]:
+    attempts: Counter[str] = Counter()
+    failures: Counter[str] = Counter()
+    for step in journal.list_steps(run_id):
+        role = step.step_name.split(":", 1)[0].strip()
+        if role not in _TRACKED_AGENT_ROLES:
+            continue
+        attempts[role] += 1
+        if step.status == "failed":
+            failures[role] += 1
+    return dict(sorted(attempts.items())), dict(sorted(failures.items()))
+
+
 def _index_by_case(rows: list[dict[str, Any]]) -> dict[int, list[dict[str, Any]]]:
     out: dict[int, list[dict[str, Any]]] = {}
     for r in rows:
@@ -648,23 +690,48 @@ class Workflow:
                 sigs: list[dict[str, Any]] = triage_input_sigs,
                 drug_key: str = d_up,
             ) -> StepResult:
-                out = triage_agent.run_with_fallback(
-                    signals=sigs,
-                    budget_k=config.alert_budget_k,
-                    as_of=as_of,
-                    verifier=verifier,
-                    run_id=rid,
-                )
-                return StepResult(
-                    data=out.model_dump(),
-                    model_id=triage_agent.last_call.model_id if triage_agent.last_call else "",
-                    served_model=(
-                        triage_agent.last_call.served_model if triage_agent.last_call else ""
-                    ),
-                    tokens=triage_agent.last_call.tokens if triage_agent.last_call else 0,
-                    cost_usd=triage_agent.last_call.cost_usd if triage_agent.last_call else 0.0,
-                    cache_hit=triage_agent.last_call.cache_hit if triage_agent.last_call else False,
-                )
+                triage_agent.last_call = None
+                if not sigs:
+                    return StepResult(data={"signals": [], "fallback_used": False})
+                try:
+                    out = triage_agent.run(
+                        verifier=verifier,
+                        run_id=rid,
+                        signals=sigs,
+                        budget_k=config.alert_budget_k,
+                        as_of=as_of,
+                    )
+                    if not out.signals:
+                        fb_empty = triage_agent.fallback(sigs, config.alert_budget_k)
+                        return StepResult(data=fb_empty.model_dump(), **_step_meta(triage_agent))
+                    return StepResult(
+                        data={
+                            "signals": [
+                                s.model_dump()
+                                for s in out.signals[: config.alert_budget_k]
+                            ],
+                            "fallback_used": out.fallback_used,
+                        },
+                        **_step_meta(triage_agent),
+                    )
+                except ModelMismatchError:
+                    raise
+                except Exception as exc:
+                    fb = triage_agent.fallback(sigs, config.alert_budget_k)
+                    payload = fb.model_dump()
+                    payload.update(
+                        {
+                            "step_failed": True,
+                            "error_type": type(exc).__name__,
+                            "error": str(exc)[:300],
+                        }
+                    )
+                    return StepResult(
+                        data=payload,
+                        failed=True,
+                        error=f"{type(exc).__name__}: {exc}",
+                        **_step_meta(triage_agent),
+                    )
 
             triage_res = worker.run_step(
                 f"triage:{d_up}",
@@ -828,6 +895,7 @@ class Workflow:
                     evn: str = ev_name,
                     esyns: list[str] = ev_syns_step,
                 ) -> StepResult:
+                    label_agent.last_call = None
                     try:
                         out = label_agent.investigate(
                             label_record=lrec,
@@ -837,10 +905,10 @@ class Workflow:
                             verifier=verifier,
                             run_id=rid,
                         )
-                        return StepResult(data=out.model_dump())
+                        return StepResult(data=out.model_dump(), **_step_meta(label_agent))
                     except ModelMismatchError:
                         raise
-                    except Exception:
+                    except Exception as exc:
                         return StepResult(
                             data={
                                 "status": "UNKNOWN",
@@ -848,7 +916,13 @@ class Workflow:
                                 "quote": "",
                                 "evidence_ids": [],
                                 "injections_neutralized": [],
-                            }
+                                "step_failed": True,
+                                "error_type": type(exc).__name__,
+                                "error": str(exc)[:300],
+                            },
+                            failed=True,
+                            error=f"{type(exc).__name__}: {exc}",
+                            **_step_meta(label_agent),
                         )
 
                 def _step_lit(
@@ -867,19 +941,38 @@ class Workflow:
                                 "injections_neutralized": [],
                             }
                         )
+                    lit_agent.last_call = None
                     q_list = lit_agent.build_queries(
                         d_vis, evn, drug_synonyms=dsyns, event_synonyms=esyns
                     )
-                    out = lit_agent.investigate(
-                        drug=d_vis,
-                        event=evn,
-                        as_of=as_of,
-                        abstracts=litems,
-                        queries=q_list,
-                        verifier=verifier,
-                        run_id=rid,
-                    )
-                    return StepResult(data=out.model_dump())
+                    try:
+                        out = lit_agent.investigate(
+                            drug=d_vis,
+                            event=evn,
+                            as_of=as_of,
+                            abstracts=litems,
+                            queries=q_list,
+                            verifier=verifier,
+                            run_id=rid,
+                        )
+                        return StepResult(data=out.model_dump(), **_step_meta(lit_agent))
+                    except ModelMismatchError:
+                        raise
+                    except Exception as exc:
+                        return StepResult(
+                            data={
+                                "queries": q_list,
+                                "evidence": [],
+                                "summary": f"Literature step failed ({type(exc).__name__}).",
+                                "injections_neutralized": [],
+                                "step_failed": True,
+                                "error_type": type(exc).__name__,
+                                "error": str(exc)[:300],
+                            },
+                            failed=True,
+                            error=f"{type(exc).__name__}: {exc}",
+                            **_step_meta(lit_agent),
+                        )
 
                 def _step_mech(
                     mev: list[dict[str, Any]] = mech_evidence,
@@ -888,6 +981,7 @@ class Workflow:
                     d_cls: str = drug_class,
                     m_hint: str = mech_hint,
                 ) -> StepResult:
+                    mech_agent.last_call = None
                     try:
                         out = mech_agent.run(
                             verifier=verifier,
@@ -899,17 +993,23 @@ class Workflow:
                             evidence=mev,
                             as_of=as_of,
                         )
-                        return StepResult(data=out.model_dump())
+                        return StepResult(data=out.model_dump(), **_step_meta(mech_agent))
                     except ModelMismatchError:
                         raise
-                    except Exception:
+                    except Exception as exc:
                         return StepResult(
                             data={
                                 "plausibility": "unknown",
                                 "rationale": "Insufficient mechanistic evidence.",
                                 "quote": "",
                                 "evidence_ids": [],
-                            }
+                                "step_failed": True,
+                                "error_type": type(exc).__name__,
+                                "error": str(exc)[:300],
+                            },
+                            failed=True,
+                            error=f"{type(exc).__name__}: {exc}",
+                            **_step_meta(mech_agent),
                         )
 
                 with ThreadPoolExecutor(max_workers=3) as pool:
@@ -1027,8 +1127,19 @@ class Workflow:
                             )
                         except ModelMismatchError:
                             raise
-                        except Exception:
-                            return StepResult(data={"objections": [], "test_request": []})
+                        except Exception as exc:
+                            return StepResult(
+                                data={
+                                    "objections": [],
+                                    "test_request": [],
+                                    "step_failed": True,
+                                    "error_type": type(exc).__name__,
+                                    "error": str(exc)[:300],
+                                },
+                                failed=True,
+                                error=f"{type(exc).__name__}: {exc}",
+                                **_step_meta(skeptic_agent),
+                            )
 
                     skeptic_out = worker.run_step(
                         f"skeptic:{d_up}:{ev_name}",
@@ -1166,13 +1277,19 @@ class Workflow:
                             )
                         except ModelMismatchError:
                             raise
-                        except Exception:
+                        except Exception as exc:
                             return StepResult(
                                 data={
                                     "rebuttals": [],
                                     "overall_assessment": "See verified stats and case profile.",
                                     "counter_tests": [],
-                                }
+                                    "step_failed": True,
+                                    "error_type": type(exc).__name__,
+                                    "error": str(exc)[:300],
+                                },
+                                failed=True,
+                                error=f"{type(exc).__name__}: {exc}",
+                                **_step_meta(advocate_agent),
                             )
 
                     advocate_out = worker.run_step(
@@ -1276,7 +1393,10 @@ class Workflow:
                                     "a": int(stm.get("counts", {}).get("a", 0)),
                                     "p_label_change_24m": 0.0,
                                     "cited_test_evidence_ids": [],
-                                }
+                                },
+                                failed=True,
+                                error=f"{type(exc).__name__}: {exc}",
+                                **_step_meta(judge_agent),
                             )
 
                     judge_out = worker.run_step(
@@ -1364,7 +1484,10 @@ class Workflow:
                                         "a": int(stm.get("counts", {}).get("a", 0)),
                                         "p_label_change_24m": 0.0,
                                         "cited_test_evidence_ids": [],
-                                    }
+                                    },
+                                    failed=True,
+                                    error=f"{type(exc).__name__}: {exc}",
+                                    **_step_meta(sj),
                                 )
 
                         sec_out = worker.run_step(
@@ -1516,6 +1639,7 @@ class Workflow:
             if judge_agent.last_call and judge_agent.last_call.served_model
             else ""
         )
+        role_attempts, role_failures = _summarize_role_steps(self.journal, rid)
         final_status = "partial_result" if partial_reason else "completed"
         result_summary = {
             "run_id": rid,
@@ -1526,6 +1650,8 @@ class Workflow:
             "dossier_count": len(dossiers),
             "already_labeled_count": already_labeled_count,
             "judge_failed_count": judge_failed_count,
+            "role_attempts": role_attempts,
+            "role_failures": role_failures,
             "total_tests_executed": total_tests_executed,
             "served_judge_model": served_judge_model,
             "lessons_written": lessons_written,

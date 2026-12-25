@@ -235,6 +235,8 @@ def evaluate_arm_results(
     per_drug_tests: dict[str, int] = {}
     per_drug_dos_cnt: dict[str, int] = {}
     per_drug_cost: dict[str, float] = {}
+    role_attempts_total: dict[str, int] = {}
+    role_failures_total: dict[str, int] = {}
 
     for rec in replay_records:
         rec_drug = str(rec.get("drug", "")).upper()
@@ -242,6 +244,10 @@ def evaluate_arm_results(
         lat_s = float(rec.get("wall_clock_s", 0.0))
         latencies.append(lat_s)
         total_wall += lat_s
+        for r_k, r_v in (rec.get("role_attempts") or {}).items():
+            role_attempts_total[str(r_k)] = role_attempts_total.get(str(r_k), 0) + int(r_v or 0)
+        for r_k, r_v in (rec.get("role_failures") or {}).items():
+            role_failures_total[str(r_k)] = role_failures_total.get(str(r_k), 0) + int(r_v or 0)
         ms = rec.get("model_stats", {}) or {}
         rec_cost = float(ms.get("total_cost_usd", 0.0))
         total_cost += rec_cost
@@ -316,9 +322,22 @@ def evaluate_arm_results(
     lat_sorted = sorted(latencies)
     false_alarms = flagged_total - flagged_known_positive
     judge_failure_rate = (judge_failed_count / total_dossiers) if total_dossiers else 0.0
-    arm_valid = judge_failure_rate <= 0.02
+    role_failure_rates: dict[str, float] = {
+        r_k: round(role_failures_total.get(r_k, 0) / att, 4)
+        for r_k, att in sorted(role_attempts_total.items())
+        if att > 0
+    }
+    failing_roles: dict[str, float] = {
+        r_k: rate for r_k, rate in role_failure_rates.items() if rate > 0.02
+    }
+    if judge_failure_rate > 0.02 and "judge" not in failing_roles:
+        failing_roles["judge"] = round(judge_failure_rate, 4)
+    arm_valid = len(failing_roles) == 0
     invalid_reason = (
-        f"judge_failure_rate_{judge_failure_rate:.4f}_exceeds_0.02"
+        ", ".join(
+            f"{r_k}_failure_rate_{rate:.4f}_exceeds_0.02"
+            for r_k, rate in sorted(failing_roles.items())
+        )
         if not arm_valid
         else None
     )
@@ -375,6 +394,9 @@ def evaluate_arm_results(
         "already_labeled_count": already_labeled_count,
         "judge_failed_count": judge_failed_count,
         "judge_failure_rate": round(judge_failure_rate, 4),
+        "role_attempts": dict(sorted(role_attempts_total.items())),
+        "role_failures": dict(sorted(role_failures_total.items())),
+        "role_failure_rates": role_failure_rates,
         "arm_valid": arm_valid,
         "invalid_reason": invalid_reason,
         "probe_known": {

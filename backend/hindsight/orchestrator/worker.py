@@ -38,6 +38,8 @@ class StepResult:
     cache_hit: bool = False
     verifier_passed: bool = True
     verifier_failures: list[str] = field(default_factory=list)
+    failed: bool = False
+    error: str = ""
 
 
 def _serialize_output(payload_obj: Any) -> str:
@@ -105,6 +107,17 @@ class Worker:
                 elapsed_ms = int((time.time() - start) * 1000)
                 if isinstance(output, StepResult):
                     payload_obj = output.data
+                    if output.failed:
+                        err_msg = output.error or "step_failed"
+                        self.journal.fail_step(step_id, err_msg)
+                        logger.warning(
+                            "step_failed",
+                            run_id=self.run_id,
+                            step=step_name,
+                            error=err_msg,
+                            timing_ms=elapsed_ms,
+                        )
+                        return payload_obj
                     model_id = output.model_id
                     served_model = output.served_model
                     tokens = output.tokens
@@ -191,6 +204,17 @@ def execute_journal_step(
         result = spec.execute(ctx, step.input_json)
         elapsed_ms = int((time.time() - start) * 1000)
         if isinstance(result, StepResult):
+            if result.failed:
+                err_msg = result.error or "step_failed"
+                journal.fail_step(step.id, err_msg)
+                logger.warning(
+                    "worker_step_failed",
+                    step_id=step.id,
+                    run_id=step.run_id,
+                    step_name=step.step_name,
+                    error=err_msg,
+                )
+                return False
             serialized = _serialize_output(result.data)
             journal.complete_step(
                 step_id=step.id,

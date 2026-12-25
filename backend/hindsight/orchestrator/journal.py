@@ -274,7 +274,7 @@ class StepJournal:
                         """
                         SELECT id FROM steps
                         WHERE run_id = :run AND step_name = :step
-                          AND input_hash = :ih AND status = 'pending'
+                          AND input_hash = :ih AND status IN ('pending', 'failed')
                         FOR UPDATE SKIP LOCKED
                         LIMIT 1
                         """
@@ -288,7 +288,7 @@ class StepJournal:
                         """
                         UPDATE steps
                         SET status = 'claimed', attempt = attempt + 1,
-                            lease_expiry = :exp, updated_at = :now
+                            error = NULL, lease_expiry = :exp, updated_at = :now
                         WHERE id = :sid
                         RETURNING id
                         """
@@ -301,9 +301,9 @@ class StepJournal:
                         """
                         UPDATE steps
                         SET status = 'claimed', attempt = attempt + 1,
-                            lease_expiry = :exp, updated_at = :now
+                            error = NULL, lease_expiry = :exp, updated_at = :now
                         WHERE run_id = :run AND step_name = :step
-                          AND input_hash = :ih AND status = 'pending'
+                          AND input_hash = :ih AND status IN ('pending', 'failed')
                         RETURNING id
                         """
                     ),
@@ -424,7 +424,7 @@ class StepJournal:
                 text(
                     """
                     UPDATE steps
-                    SET status='completed', output=:out, cost=:c, timing_ms=:t,
+                    SET status='completed', output=:out, error=NULL, cost=:c, timing_ms=:t,
                         model_id=:mid, served_model=:smid, tokens=:tok, cache_hit=:ch,
                         verifier_passed=:vp, verifier_failures=:vf, updated_at=:now
                     WHERE id=:id

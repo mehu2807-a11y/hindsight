@@ -6,22 +6,116 @@ and token/cost accounting.
 
 from __future__ import annotations
 
+import datetime as dt
+import email.utils
 import json
+import random
 import re
 import threading
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 import httpx
-from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
+from tenacity import RetryCallState, Retrying, retry_if_exception, stop_after_attempt
+from tenacity.wait import wait_base
 
 from hindsight.core.http import build_http_client
 from hindsight.llm.cost import estimate_cost_usd
+
+_T = TypeVar("_T")
 
 
 def _is_retryable_llm_error(exc: BaseException) -> bool:
     if isinstance(exc, httpx.HTTPStatusError):
         return exc.response.status_code in (429, 500, 502, 503, 504, 529)
     return isinstance(exc, (httpx.TimeoutException, httpx.TransportError))
+
+
+def parse_retry_after_seconds(headers: Any, max_wait: float = 65.0) -> float | None:
+    """Parse HTTP Retry-After header (delta-seconds or HTTP-date), clamped to [0, max_wait]."""
+    if headers is None:
+        return None
+    raw = headers.get("retry-after")
+    if raw is None and hasattr(headers, "items"):
+        for k, v in headers.items():
+            if str(k).lower() == "retry-after":
+                raw = v
+                break
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        secs = float(text)
+        return max(0.0, min(max_wait, secs))
+    except ValueError:
+        pass
+    try:
+        when = email.utils.parsedate_to_datetime(text)
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=dt.timezone.utc)
+        now = dt.datetime.now(dt.timezone.utc)
+        return max(0.0, min(max_wait, (when - now).total_seconds()))
+    except (TypeError, ValueError):
+        return None
+
+
+class RetryWaitWithJitterAndRetryAfter(wait_base):
+    """Exponential backoff with equal jitter, honoring HTTP Retry-After when present."""
+
+    def __init__(
+        self,
+        multiplier: float = 2.0,
+        min_wait: float = 1.0,
+        max_wait: float = 65.0,
+        rng_fn: Callable[[], float] | None = None,
+    ) -> None:
+        self.multiplier = multiplier
+        self.min_wait = min_wait
+        self.max_wait = max_wait
+        self._rng = rng_fn or random.random
+
+    def __call__(self, retry_state: RetryCallState) -> float:
+        attempt = max(1, int(retry_state.attempt_number or 1))
+        exc = retry_state.outcome.exception() if retry_state.outcome is not None else None
+        if isinstance(exc, httpx.HTTPStatusError):
+            ra = parse_retry_after_seconds(exc.response.headers, max_wait=self.max_wait)
+            if ra is not None:
+                return min(self.max_wait, ra + 0.5 * self._rng())
+        exp_delay = min(self.max_wait, self.multiplier * (2 ** (attempt - 1)))
+        jittered = max(self.min_wait * 0.5, exp_delay * (0.5 + 0.5 * self._rng()))
+        return min(self.max_wait, jittered)
+
+
+def call_with_retry(
+    fn: Callable[[], _T],
+    *,
+    max_attempts: int = 6,
+    multiplier: float = 2.0,
+    min_wait: float = 1.0,
+    max_wait: float = 65.0,
+    sleep_fn: Callable[[float], None] | None = None,
+    rng_fn: Callable[[], float] | None = None,
+) -> _T:
+    """Execute an LLM HTTP call with exponential backoff, jitter, and Retry-After support."""
+    kwargs: dict[str, Any] = {
+        "retry": retry_if_exception(_is_retryable_llm_error),
+        "wait": RetryWaitWithJitterAndRetryAfter(
+            multiplier=multiplier,
+            min_wait=min_wait,
+            max_wait=max_wait,
+            rng_fn=rng_fn,
+        ),
+        "stop": stop_after_attempt(max_attempts),
+        "reraise": True,
+    }
+    if sleep_fn is not None:
+        kwargs["sleep"] = sleep_fn
+    for attempt in Retrying(**kwargs):
+        with attempt:
+            return fn()
+    raise RuntimeError("unreachable retry exit")
 
 
 class BaseAdapter:
@@ -43,30 +137,35 @@ class AnthropicAdapter(BaseAdapter):
     provider = "anthropic"
     stated_training_cutoff = "2025-03-31"
 
-    def __init__(self, api_key: str, max_concurrency: int = 4):
+    def __init__(
+        self,
+        api_key: str,
+        max_concurrency: int = 4,
+        max_attempts: int = 6,
+        sleep_fn: Callable[[float], None] | None = None,
+    ):
         self.api_key = api_key
         self._sem = threading.BoundedSemaphore(max(1, max_concurrency))
+        self.max_attempts = max_attempts
+        self._sleep_fn = sleep_fn
 
-    @retry(
-        retry=retry_if_exception(_is_retryable_llm_error),
-        wait=wait_exponential(multiplier=1.0, min=1.0, max=20.0),
-        stop=stop_after_attempt(4),
-        reraise=True,
-    )
     def _post(self, body: dict[str, Any], timeout_s: float) -> dict[str, Any]:
-        with self._sem, build_http_client(timeout=timeout_s) as client:
-            r = client.post(
-                "https://api.anthropic.com/v1/messages",
-                headers={
-                    "x-api-key": self.api_key,
-                    "anthropic-version": "2023-06-01",
-                    "content-type": "application/json",
-                },
-                json=body,
-            )
-            r.raise_for_status()
-            data: dict[str, Any] = r.json()
-            return data
+        def _do_post() -> dict[str, Any]:
+            with self._sem, build_http_client(timeout=timeout_s) as client:
+                r = client.post(
+                    "https://api.anthropic.com/v1/messages",
+                    headers={
+                        "x-api-key": self.api_key,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    },
+                    json=body,
+                )
+                r.raise_for_status()
+                data: dict[str, Any] = r.json()
+                return data
+
+        return call_with_retry(_do_post, max_attempts=self.max_attempts, sleep_fn=self._sleep_fn)
 
     def complete(
         self,
@@ -125,31 +224,35 @@ class OpenAIAdapter(BaseAdapter):
     stated_training_cutoff = "2023-10-31"
 
     def __init__(
-        self, api_key: str, base_url: str = "https://api.openai.com/v1", max_concurrency: int = 4
+        self,
+        api_key: str,
+        base_url: str = "https://api.openai.com/v1",
+        max_concurrency: int = 4,
+        max_attempts: int = 6,
+        sleep_fn: Callable[[float], None] | None = None,
     ):
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self._sem = threading.BoundedSemaphore(max(1, max_concurrency))
+        self.max_attempts = max_attempts
+        self._sleep_fn = sleep_fn
 
-    @retry(
-        retry=retry_if_exception(_is_retryable_llm_error),
-        wait=wait_exponential(multiplier=1.0, min=1.0, max=20.0),
-        stop=stop_after_attempt(4),
-        reraise=True,
-    )
     def _post(self, body: dict[str, Any], timeout_s: float) -> dict[str, Any]:
-        with self._sem, build_http_client(timeout=timeout_s) as client:
-            r = client.post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "content-type": "application/json",
-                },
-                json=body,
-            )
-            r.raise_for_status()
-            data: dict[str, Any] = r.json()
-            return data
+        def _do_post() -> dict[str, Any]:
+            with self._sem, build_http_client(timeout=timeout_s) as client:
+                r = client.post(
+                    f"{self.base_url}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "content-type": "application/json",
+                    },
+                    json=body,
+                )
+                r.raise_for_status()
+                data: dict[str, Any] = r.json()
+                return data
+
+        return call_with_retry(_do_post, max_attempts=self.max_attempts, sleep_fn=self._sleep_fn)
 
     def complete(
         self,
@@ -248,12 +351,16 @@ class GoogleAdapter(BaseAdapter):
         api_key: str,
         mode: str = "aistudio",
         max_concurrency: int = 4,
+        max_attempts: int = 6,
+        sleep_fn: Callable[[float], None] | None = None,
     ):
         self.api_key = api_key
         self.mode = mode.strip().lower() or "aistudio"
         self._sem = threading.BoundedSemaphore(max(1, max_concurrency))
         self._client_lock = threading.Lock()
         self._client: httpx.Client | None = None
+        self.max_attempts = max_attempts
+        self._sleep_fn = sleep_fn
 
     def _get_client(self, timeout_s: float) -> httpx.Client:
         with self._client_lock:
@@ -261,12 +368,6 @@ class GoogleAdapter(BaseAdapter):
                 self._client = build_http_client(timeout=timeout_s)
             return self._client
 
-    @retry(
-        retry=retry_if_exception(_is_retryable_llm_error),
-        wait=wait_exponential(multiplier=1.0, min=1.0, max=20.0),
-        stop=stop_after_attempt(4),
-        reraise=True,
-    )
     def _post(self, model_id: str, body: dict[str, Any], timeout_s: float) -> dict[str, Any]:
         clean_model = model_id.removeprefix("models/")
         if self.mode == "vertex":
@@ -279,28 +380,32 @@ class GoogleAdapter(BaseAdapter):
                 f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent",
                 f"https://aiplatform.googleapis.com/v1/publishers/google/models/{clean_model}:generateContent",
             ]
-        last_resp: httpx.Response | None = None
         client = self._get_client(timeout_s)
-        with self._sem:
-            for idx, url in enumerate(endpoints):
-                r = client.post(
-                    url,
-                    headers={
-                        "x-goog-api-key": self.api_key,
-                        "content-type": "application/json",
-                    },
-                    json=body,
-                    timeout=timeout_s,
-                )
-                last_resp = r
-                if r.status_code in (403, 404) and idx + 1 < len(endpoints):
-                    continue
-                r.raise_for_status()
-                data: dict[str, Any] = r.json()
-                return data
-        assert last_resp is not None
-        last_resp.raise_for_status()
-        return {}
+
+        def _do_post() -> dict[str, Any]:
+            last_resp: httpx.Response | None = None
+            with self._sem:
+                for idx, url in enumerate(endpoints):
+                    r = client.post(
+                        url,
+                        headers={
+                            "x-goog-api-key": self.api_key,
+                            "content-type": "application/json",
+                        },
+                        json=body,
+                        timeout=timeout_s,
+                    )
+                    last_resp = r
+                    if r.status_code in (403, 404) and idx + 1 < len(endpoints):
+                        continue
+                    r.raise_for_status()
+                    data: dict[str, Any] = r.json()
+                    return data
+            assert last_resp is not None
+            last_resp.raise_for_status()
+            return {}
+
+        return call_with_retry(_do_post, max_attempts=self.max_attempts, sleep_fn=self._sleep_fn)
 
     def complete(
         self,
@@ -349,7 +454,7 @@ class GoogleAdapter(BaseAdapter):
                 {"role": "user", "parts": [{"text": f"{sys_txt}\n\n{prompt}"}]}
             ]
 
-        data = self._post(model_id, body, timeout_s=max(timeout_s, 45.0))
+        data = self._post(model_id, body, timeout_s=max(timeout_s, 30.0))
         parts = (
             (data.get("candidates") or [{}])[0]
             .get("content", {})

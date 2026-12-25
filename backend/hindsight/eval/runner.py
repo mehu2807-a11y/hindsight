@@ -201,6 +201,8 @@ def run_evaluation(
                     "model_stats": res.get("model_stats", {}),
                     "verifier_rejections": res.get("verifier_rejections", 0),
                     "served_judge_model": str(res.get("served_judge_model") or ""),
+                    "role_attempts": dict(res.get("role_attempts") or {}),
+                    "role_failures": dict(res.get("role_failures") or {}),
                 }
             )
 
