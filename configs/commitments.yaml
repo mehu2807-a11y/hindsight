@@ -1,0 +1,150 @@
+# Fixed menu of allowed binding-prediction rules per falsification test.
+# Any Skeptic commitment outside this menu is rejected by Pydantic and code validation.
+# Semantics: if <field> <op> <value> holds on an EVALUABLE test result, the signal
+# fails the falsification prediction (FAILED) and code caps the Judge verdict at `cap`.
+# Otherwise SURVIVED. If the test is NOT_EVALUABLE or field is missing/null -> NOT_EVALUABLE.
+version: 1
+caps:
+  - MONITOR
+  - DISMISS
+
+tests:
+  indication_matched_prr:
+    default_rule:
+      field: prr
+      op: "<"
+      value: 2.0
+      cap: MONITOR
+    allowed:
+      - field: prr
+        op: "<"
+        values: [1.5, 2.0]
+      - field: prr
+        op: "<="
+        values: [1.5, 2.0]
+      - field: ic025
+        op: "<="
+        values: [0.0]
+      - field: ic025
+        op: "<"
+        values: [0.0]
+      - field: survived
+        op: "=="
+        values: [false]
+
+  exclude_cosuspect:
+    default_rule:
+      field: prr
+      op: "<"
+      value: 2.0
+      cap: MONITOR
+    allowed:
+      - field: prr
+        op: "<"
+        values: [1.5, 2.0]
+      - field: prr
+        op: "<="
+        values: [1.5, 2.0]
+      - field: ic025
+        op: "<="
+        values: [0.0]
+      - field: ic025
+        op: "<"
+        values: [0.0]
+      - field: survived
+        op: "=="
+        values: [false]
+
+  reporter_stratified:
+    default_rule:
+      field: hp_prr
+      op: "<"
+      value: 2.0
+      cap: MONITOR
+    allowed:
+      - field: hp_prr
+        op: "<"
+        values: [1.5, 2.0]
+      - field: hp_prr
+        op: "<="
+        values: [1.5, 2.0]
+      - field: hp_share
+        op: "<"
+        values: [0.2, 0.25]
+      - field: survived_in_hp
+        op: "=="
+        values: [false]
+
+  dechallenge_rechallenge:
+    default_rule:
+      field: dechal_positive_share
+      op: "<"
+      value: 0.25
+      cap: MONITOR
+    allowed:
+      - field: dechal_positive_share
+        op: "<"
+        values: [0.2, 0.25, 0.3]
+      - field: dechal_positive_share
+        op: "=="
+        values: [0.0]
+      - field: rechal_positive_share
+        op: "=="
+        values: [0.0]
+
+  time_to_onset:
+    default_rule:
+      field: weibull_shape
+      op: "<"
+      value: 0.5
+      cap: MONITOR
+    allowed:
+      - field: weibull_shape
+        op: "<"
+        values: [0.5, 0.85]
+      - field: weibull_shape
+        op: ">"
+        values: [2.0, 3.0]
+      - field: median_days
+        op: "<"
+        values: [1.0]
+
+  duplicate_robust:
+    default_rule:
+      field: prr
+      op: "<"
+      value: 2.0
+      cap: MONITOR
+    allowed:
+      - field: prr
+        op: "<"
+        values: [1.5, 2.0]
+      - field: prr
+        op: "<="
+        values: [1.5, 2.0]
+      - field: ic025
+        op: "<="
+        values: [0.0]
+      - field: ic025
+        op: "<"
+        values: [0.0]
+      - field: survived
+        op: "=="
+        values: [false]
+
+  stimulated_reporting:
+    default_rule:
+      field: post_to_pre_ratio
+      op: ">="
+      value: 2.0
+      cap: MONITOR
+    allowed:
+      - field: post_to_pre_ratio
+        op: ">="
+        values: [2.0, 3.0]
+      - field: post_to_pre_ratio
+        op: ">"
+        values: [2.0, 3.0]
+      - field: stimulated_flag
+        op: "=="
+        values: [true]

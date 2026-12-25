@@ -15,6 +15,7 @@ from hindsight.agents.compact import (
     compact_stats,
 )
 from hindsight.llm.gateway import ModelGateway
+from hindsight.orchestrator.commitments import Commitment, format_menu_for_prompt
 
 
 class TestRequest(BaseModel):
@@ -26,7 +27,7 @@ class TestRequest(BaseModel):
         ),
     )
     params: dict[str, Any] = Field(default_factory=dict)
-    prediction_if_artefact: str = ""
+    commitment: Commitment | None = None
 
 
 class Objection(BaseModel):
@@ -43,6 +44,7 @@ class Objection(BaseModel):
 class SkepticOutput(BaseModel):
     objections: list[Objection] = Field(default_factory=list)
     test_request: list[TestRequest] = Field(default_factory=list, max_length=3)
+    commitments: list[Commitment] = Field(default_factory=list, max_length=3)
 
 
 class SkepticAgent(Agent[SkepticOutput]):
@@ -85,9 +87,10 @@ class SkepticAgent(Agent[SkepticOutput]):
             else ""
         )
         test_hint = (
-            " Also populate test_request (max 3) from: indication_matched_prr, "
-            "exclude_cosuspect, reporter_stratified, dechallenge_rechallenge, "
-            "time_to_onset, duplicate_robust, stimulated_reporting."
+            " The falsification tests have NOT run yet. Populate test_request (max 3) and "
+            "binding commitments (max 3, locked BEFORE tests execute) using ONLY this fixed "
+            "menu (cap=MONITOR|DISMISS): "
+            f"{format_menu_for_prompt()}."
             if falsify
             else ""
         )
@@ -129,10 +132,11 @@ class SkepticAgent(Agent[SkepticOutput]):
     ) -> SkepticOutput:
         bad = {(d.get("type"), d.get("description")) for d in dropped}
         kept = [o for o in parsed.objections if (o.type, o.description) not in bad]
-        return SkepticOutput(objections=kept, test_request=parsed.test_request[:3])
+        return SkepticOutput(
+            objections=kept,
+            test_request=parsed.test_request[:3],
+            commitments=parsed.commitments[:3],
+        )
 
 
-__all__ = ["Objection", "SkepticAgent", "SkepticOutput", "TestRequest"]
-
-
-__all__ = ["SkepticAgent", "SkepticOutput", "Objection"]
+__all__ = ["Commitment", "Objection", "SkepticAgent", "SkepticOutput", "TestRequest"]

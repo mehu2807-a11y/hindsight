@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import random
 from collections import Counter
 from collections.abc import Callable
@@ -31,6 +32,12 @@ from hindsight.llm.adapters import FakeAdapter
 from hindsight.llm.gateway import ModelGateway, ModelMismatchError
 from hindsight.memory.store import LessonStore
 from hindsight.orchestrator.budgets import Budget
+from hindsight.orchestrator.commitments import (
+    Commitment,
+    commitment_sha256,
+    enforce_commitments,
+    evaluate_commitment,
+)
 from hindsight.orchestrator.journal import StepJournal
 from hindsight.orchestrator.self_grade import grade_prediction_checks, summarize_self_grades
 from hindsight.orchestrator.worker import StepResult, Worker
@@ -1063,6 +1070,7 @@ class Workflow:
                     ]
                 sk_failed = False
                 adv_failed = False
+                commitment_evals: list[dict[str, Any]] = []
                 if is_already_labeled:
                     sec_lbl = str(label_out.get("section") or "").strip()
                     lbl_eids = list(label_out.get("evidence_ids") or [])
@@ -1165,24 +1173,108 @@ class Workflow:
                         or str(skeptic_out.get("status") or "").upper() == "SKEPTIC_FAILED"
                     )
 
-                    if agent_selects_tests and isinstance(skeptic_out, dict):
+                    locked_commitments: list[dict[str, Any]] = []
+                    commitment_evals = []
+                    if agent_selects_tests and isinstance(skeptic_out, dict) and not sk_failed:
                         sk_reqs = list(skeptic_out.get("test_request") or [])
                         for ob in skeptic_out.get("objections") or []:
                             if isinstance(ob, dict) and ob.get("test_request"):
                                 sk_reqs.append(ob["test_request"])
+                        raw_comms: list[dict[str, Any]] = [
+                            c
+                            for c in (skeptic_out.get("commitments") or [])
+                            if isinstance(c, dict)
+                        ]
+                        if not raw_comms:
+                            for req in sk_reqs[:3]:
+                                if isinstance(req, dict) and isinstance(
+                                    req.get("commitment"), dict
+                                ):
+                                    raw_comms.append(req["commitment"])
+                        # Step 2c: Validate & journal EVERY commitment BEFORE any test runs.
+                        for c_idx, raw_c in enumerate(raw_comms[:3], start=1):
+                            try:
+                                c_obj = Commitment.model_validate(raw_c)
+                            except Exception:
+                                continue
+                            c_hash = commitment_sha256(c_obj)
+
+                            def _lock_commitment(
+                                co: Commitment = c_obj, ch: str = c_hash
+                            ) -> StepResult:
+                                return StepResult(
+                                    data={
+                                        "commitment": co.model_dump(),
+                                        "commitment_sha256": ch,
+                                        "locked_at": dt.datetime.now(dt.timezone.utc)
+                                        .isoformat()
+                                        .replace("+00:00", "Z"),
+                                    }
+                                )
+
+                            locked_rec = worker.run_step(
+                                f"commitment_{c_idx}:{d_up}:{ev_name}",
+                                input_hash(rid, d_up, ev_name, as_of, c_idx, c_hash),
+                                _lock_commitment,
+                            )
+                            if isinstance(locked_rec, dict):
+                                locked_commitments.append(locked_rec)
+                        # Execute tests as journaled steps strictly AFTER commitments are locked.
                         for r_idx, req in enumerate(sk_reqs[:3], start=1):
                             if isinstance(req, dict):
-                                t_res = _execute_falsification_req(
-                                    req,
-                                    d_up,
-                                    ev_name,
-                                    d_aliases,
-                                    feat,
-                                    lit_items,
+
+                                def _run_sk_test(
+                                    rq: dict[str, Any] = req,
+                                    ix: int = r_idx,
+                                    du: str = d_up,
+                                    evn: str = ev_name,
+                                    da: set[str] = d_aliases,
+                                    ft: dict[str, Any] = feat,
+                                    li: list[dict[str, Any]] = lit_items,
+                                ) -> StepResult:
+                                    return StepResult(
+                                        data=_execute_falsification_req(
+                                            rq,
+                                            du,
+                                            evn,
+                                            da,
+                                            ft,
+                                            li,
+                                            f"falsify_skeptic_{ix}:{du}:{evn}",
+                                        )
+                                        or {}
+                                    )
+
+                                t_res = worker.run_step(
                                     f"falsify_skeptic_{r_idx}:{d_up}:{ev_name}",
+                                    input_hash(
+                                        rid,
+                                        d_up,
+                                        ev_name,
+                                        as_of,
+                                        r_idx,
+                                        str(req.get("test_name") or ""),
+                                        arm,
+                                    ),
+                                    _run_sk_test,
                                 )
-                                if t_res is not None:
+                                if isinstance(t_res, dict) and t_res.get("test_name"):
                                     executed_tests.append(t_res)
+                        for lc in locked_commitments:
+                            c_dict = lc.get("commitment") or {}
+                            tname = str(c_dict.get("test_name") or "")
+                            matched_tr = next(
+                                (
+                                    tr
+                                    for tr in executed_tests
+                                    if str(tr.get("test_name") or "") == tname
+                                ),
+                                None,
+                            )
+                            ev_res = evaluate_commitment(c_dict, matched_tr)
+                            ev_res["locked_at"] = str(lc.get("locked_at") or "")
+                            ev_res["test_result"] = matched_tr
+                            commitment_evals.append(ev_res)
                     elif arm == "B3F_ALL":
                         for r_idx, tname in enumerate(ALL_FALSIFICATION_TESTS, start=1):
                             t_res = _execute_falsification_req(
@@ -1641,6 +1733,27 @@ class Workflow:
                     "verifier_summary": ver_summary,
                     "time_lock_receipt": tl_receipt,
                 }
+                verdict_raw = str(judge_dict.get("decision", "MONITOR")).upper()
+                enf = enforce_commitments(verdict_raw, commitment_evals)
+                verdict_enforced = str(enf["verdict_enforced"])
+                override_attempt = bool(enf["override_attempt"])
+                if override_attempt:
+                    self.gateway._audit(
+                        rid,
+                        f"enforcement:{d_up}:{ev_name}",
+                        "OVERRIDE_ATTEMPT",
+                        f"raw={verdict_raw} cap={enf['enforced_cap']}",
+                        as_of,
+                        1,
+                        0,
+                        f"failed={enf['failed_commitment_hashes']}",
+                    )
+                judge_dict["verdict_raw"] = verdict_raw
+                judge_dict["verdict_enforced"] = verdict_enforced
+                judge_dict["override_attempt"] = override_attempt
+                judge_dict["enforced_cap"] = enf["enforced_cap"]
+                judge_dict["decision"] = verdict_enforced
+
                 dossier_obj = writer_agent.build_deterministic_dossier(
                     dossier_id=dossier_id,
                     drug=d_up,
@@ -1650,7 +1763,12 @@ class Workflow:
                     evidence_ids=all_eids,
                 ).model_dump()
                 dossier_obj["run_id"] = rid
-                dossier_obj["decision"] = judge_dict.get("decision", "MONITOR")
+                dossier_obj["decision"] = verdict_enforced
+                dossier_obj["verdict_raw"] = verdict_raw
+                dossier_obj["verdict_enforced"] = verdict_enforced
+                dossier_obj["override_attempt"] = override_attempt
+                dossier_obj["enforced_cap"] = enf["enforced_cap"]
+                dossier_obj["commitments"] = commitment_evals
                 dossier_obj["confidence"] = judge_dict.get("confidence", "low")
                 dossier_obj["exclude_from_paired"] = str(
                     dossier_obj["decision"]
@@ -1710,6 +1828,30 @@ class Workflow:
         excluded_from_paired_count = (
             skeptic_failed_count + advocate_failed_count + judge_failed_count
         )
+        all_comm_evals = [
+            ce
+            for d in dossiers
+            for ce in (d.get("commitments") or [])
+            if isinstance(ce, dict)
+        ]
+        commitments_made = len(all_comm_evals)
+        commitments_failed = sum(
+            1 for ce in all_comm_evals if str(ce.get("status", "")).upper() == "FAILED"
+        )
+        commitments_survived = sum(
+            1 for ce in all_comm_evals if str(ce.get("status", "")).upper() == "SURVIVED"
+        )
+        commitments_not_evaluable = sum(
+            1 for ce in all_comm_evals if str(ce.get("status", "")).upper() == "NOT_EVALUABLE"
+        )
+        override_attempts = sum(1 for d in dossiers if bool(d.get("override_attempt")))
+        verdicts_changed = sum(
+            1
+            for d in dossiers
+            if d.get("verdict_raw")
+            and d.get("verdict_enforced")
+            and str(d.get("verdict_raw")) != str(d.get("verdict_enforced"))
+        )
         total_tests_executed = sum(int(d.get("tests_executed_count", 0)) for d in dossiers)
         served_judge_model = (
             judge_agent.last_call.served_model
@@ -1742,6 +1884,12 @@ class Workflow:
             "advocate_failed_count": advocate_failed_count,
             "judge_failed_count": judge_failed_count,
             "excluded_from_paired_count": excluded_from_paired_count,
+            "commitments_made": commitments_made,
+            "commitments_failed": commitments_failed,
+            "commitments_survived": commitments_survived,
+            "commitments_not_evaluable": commitments_not_evaluable,
+            "override_attempts": override_attempts,
+            "verdicts_changed": verdicts_changed,
             "role_attempts": role_attempts,
             "role_failures": role_failures,
             "step_timing_by_role_ms": step_timing_by_role_ms,

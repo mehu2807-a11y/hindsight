@@ -303,7 +303,15 @@ def test_b3f_arm_runs_skeptic_and_advocate_tests_and_judge_cites(
                     {
                         "test_name": "indication_matched_prr",
                         "params": {"indication": "myeloma"},
-                        "prediction_if_artefact": "PRR drops below 2",
+                        "commitment": {
+                        "test_name": "indication_matched_prr",
+                        "params": {},
+                        "field": "prr",
+                        "op": "<",
+                        "value": 2.0,
+                        "cap": "MONITOR",
+                        "rationale": "PRR drops below 2",
+                    },
                     }
                 ],
             },
