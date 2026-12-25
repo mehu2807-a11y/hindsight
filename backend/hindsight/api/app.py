@@ -18,12 +18,13 @@ from hindsight.eval.bundle import export_evidence_bundle
 from hindsight.eval.reveal import (
     decide_review_candidate,
     get_review_candidates,
-    reveal_label_changes,
+    reveal_label_changes_checked,
 )
 from hindsight.llm.adapters import BaseAdapter, FakeAdapter, build_adapter
 from hindsight.llm.cache import ResponseCache
 from hindsight.llm.gateway import ModelGateway
 from hindsight.orchestrator.workflows import ReplayConfig, Workflow
+from hindsight.pipeline.dag import list_pipeline_dags
 from hindsight.settings import settings
 
 app = FastAPI(
@@ -317,8 +318,29 @@ def timeline(
         )
 
     label_changes: list[dict[str, Any]] = []
+    reveal_status = "disabled"
     if reveal:
-        label_changes = reveal_label_changes(data_dir / "reference_set.parquet", drug_norm)
+        ledger_dir = resolve_path(settings.ledger_dir)
+        is_sealed = ledger_dir.exists() and any(ledger_dir.rglob("predictions.sha256"))
+        latest_as_of = max((str(qd) for qd in q_dates), default="")
+        data_end_date = ""
+        fc_path = resolve_path(settings.results_dir) / "faers_counts.json"
+        if fc_path.exists():
+            try:
+                fc_keys = sorted(json.loads(fc_path.read_text(encoding="utf-8")).keys())
+                if fc_keys:
+                    lq = fc_keys[-1]  # e.g. 2026Q3
+                    q_end_map = {"Q1": "03-31", "Q2": "06-30", "Q3": "09-30", "Q4": "12-31"}
+                    data_end_date = f"{lq[:4]}-{q_end_map.get(lq[4:], '12-31')}"
+            except Exception:
+                data_end_date = ""
+        label_changes, reveal_status = reveal_label_changes_checked(
+            data_dir / "reference_set.parquet",
+            drug_norm,
+            is_sealed=is_sealed,
+            as_of=latest_as_of,
+            data_end_date=data_end_date,
+        )
 
     return {
         "drug_id": drug_norm,
@@ -327,7 +349,16 @@ def timeline(
         "flags": flags_by_date,
         "label_change_dates": label_changes,
         "reveal": reveal,
+        "reveal_status": reveal_status,
     }
+
+
+@app.get("/architecture/pipelines")
+def architecture_pipelines(request: Request) -> dict[str, Any]:
+    """Serve live pipeline DAG definitions directly from configs/pipelines/*.yaml."""
+    _enforce_rate_limit(request, _public_limiter)
+    dags = [dag.to_dict() for dag in list_pipeline_dags()]
+    return {"count": len(dags), "pipelines": dags}
 
 
 @app.post("/runs")

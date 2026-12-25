@@ -68,10 +68,15 @@ type = "forbidden"
 source_modules = [
     "hindsight.agents",
     "hindsight.gateway",
+    "hindsight.ledger",
     "hindsight.memory",
     "hindsight.orchestrator",
+    "hindsight.pipeline",
     "hindsight.profiler",
+    "hindsight.provenance",
     "hindsight.stats",
+    "hindsight.tests_stat",
+    "hindsight.timelock",
     "hindsight.verifier",
 ]
 forbidden_modules = [
@@ -88,6 +93,7 @@ source_modules = [
 forbidden_modules = [
     "hindsight.data.srlc",
     "hindsight.eval.reference",
+    "hindsight.eval.ground_truth",
 ]
 ignored_imports = [
     "hindsight.eval.reveal -> hindsight.data.srlc.extract",
