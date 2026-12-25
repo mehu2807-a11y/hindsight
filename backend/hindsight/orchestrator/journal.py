@@ -33,6 +33,8 @@ class StepRecord:
     verifier_passed: bool
     verifier_failures: list[str]
     served_model: str = ""
+    step_version: str = "1"
+    input_json: str = "{}"
 
 
 class StepJournal:
@@ -72,7 +74,9 @@ class StepJournal:
                         id {pk_col},
                         run_id TEXT,
                         step_name TEXT,
+                        step_version TEXT DEFAULT '1',
                         input_hash TEXT,
+                        input_json TEXT DEFAULT '{{}}',
                         status TEXT DEFAULT 'pending',
                         attempt INTEGER DEFAULT 0,
                         lease_expiry REAL,
@@ -129,6 +133,10 @@ class StepJournal:
             )
             if "served_model" not in cols:
                 conn.execute(text("ALTER TABLE steps ADD COLUMN served_model TEXT DEFAULT ''"))
+            if "step_version" not in cols:
+                conn.execute(text("ALTER TABLE steps ADD COLUMN step_version TEXT DEFAULT '1'"))
+            if "input_json" not in cols:
+                conn.execute(text("ALTER TABLE steps ADD COLUMN input_json TEXT DEFAULT '{}'"))
 
     def create_run(
         self,
@@ -192,20 +200,36 @@ class StepJournal:
             "result": json.loads(row[8]) if row[8] else {},
         }
 
-    def enqueue_step(self, run_id: str, step_name: str, input_hash: str) -> None:
+    def enqueue_step(
+        self,
+        run_id: str,
+        step_name: str,
+        input_hash: str,
+        *,
+        step_version: str = "1",
+        input_json: str = "{}",
+    ) -> None:
         now = time.time()
         with self.engine.begin() as conn:
             conn.execute(
                 text(
                     """
                     INSERT INTO steps (
-                        run_id, step_name, input_hash, status, attempt, created_at, updated_at
+                        run_id, step_name, step_version, input_hash, input_json,
+                        status, attempt, created_at, updated_at
                     )
-                    VALUES (:run, :step, :ih, 'pending', 0, :now, :now)
+                    VALUES (:run, :step, :ver, :ih, :ij, 'pending', 0, :now, :now)
                     ON CONFLICT (run_id, step_name, input_hash) DO NOTHING
                     """
                 ),
-                {"run": run_id, "step": step_name, "ih": input_hash, "now": now},
+                {
+                    "run": run_id,
+                    "step": step_name,
+                    "ver": str(step_version),
+                    "ih": input_hash,
+                    "ij": input_json,
+                    "now": now,
+                },
             )
 
     def claim_step(
@@ -214,20 +238,31 @@ class StepJournal:
         step_name: str,
         input_hash: str,
         lease_seconds: float = 300.0,
+        *,
+        step_version: str = "1",
+        input_json: str = "{}",
     ) -> int | None:
         """Idempotently enqueue and claim a step using FOR UPDATE SKIP LOCKED on Postgres."""
         now = time.time()
         expiry = now + lease_seconds
-        params = {"run": run_id, "step": step_name, "ih": input_hash, "exp": expiry, "now": now}
+        params = {
+            "run": run_id,
+            "step": step_name,
+            "ver": str(step_version),
+            "ih": input_hash,
+            "ij": input_json,
+            "exp": expiry,
+            "now": now,
+        }
         with self.engine.begin() as conn:
             conn.execute(
                 text(
                     """
                     INSERT INTO steps (
-                        run_id, step_name, input_hash, status, attempt,
-                        lease_expiry, created_at, updated_at
+                        run_id, step_name, step_version, input_hash, input_json,
+                        status, attempt, lease_expiry, created_at, updated_at
                     )
-                    VALUES (:run, :step, :ih, 'pending', 0, :exp, :now, :now)
+                    VALUES (:run, :step, :ver, :ih, :ij, 'pending', 0, :exp, :now, :now)
                     ON CONFLICT (run_id, step_name, input_hash) DO NOTHING
                     """
                 ),
@@ -323,7 +358,8 @@ class StepJournal:
                       AND (status = 'pending' OR (status = 'claimed' AND lease_expiry < :now))
                     RETURNING id, run_id, step_name, input_hash, status, attempt, lease_expiry,
                               output, error, model_id, tokens, cost, timing_ms, cache_hit,
-                              verifier_passed, verifier_failures, served_model
+                              verifier_passed, verifier_failures, served_model,
+                              step_version, input_json
                     """
                 ),
                 {"sid": picked[0], "exp": expiry, "now": now},
@@ -447,7 +483,8 @@ class StepJournal:
                     """
                     SELECT id, run_id, step_name, input_hash, status, attempt, lease_expiry,
                            output, error, model_id, tokens, cost, timing_ms, cache_hit,
-                           verifier_passed, verifier_failures, served_model
+                           verifier_passed, verifier_failures, served_model,
+                           step_version, input_json
                     FROM steps WHERE run_id = :run ORDER BY id ASC
                     """
                 ),
@@ -576,6 +613,8 @@ class StepJournal:
             verifier_passed=bool(row[14] if row[14] is not None else 1),
             verifier_failures=json.loads(str(row[15])) if row[15] else [],
             served_model=str(row[16] or "") if len(row) > 16 else "",
+            step_version=str(row[17] or "1") if len(row) > 17 else "1",
+            input_json=str(row[18] or "{}") if len(row) > 18 else "{}",
         )
 
 
