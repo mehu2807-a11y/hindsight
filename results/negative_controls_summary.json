@@ -1,0 +1,16 @@
+{
+  "status": "awaiting_full_label_versions_and_eval",
+  "cohort_total": 67,
+  "drugs_with_srlc_through_2026": 63,
+  "drugs_with_cached_dailymed_labels": 4,
+  "candidate_pairs_checked": 0,
+  "negative_control_pairs_verified": 0,
+  "negative_controls": [],
+  "false_alarm_rates": {
+    "B1": null,
+    "B3": null,
+    "B3F": null,
+    "B3FM": null
+  },
+  "note": "Only drugs with cached DailyMed label text are eligible; FARs remain null until B1/B3/B3F/B3FM evaluations run on the cohort."
+}
