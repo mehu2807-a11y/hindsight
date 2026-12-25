@@ -48,8 +48,22 @@ def run_demo_kill(work_dir: pathlib.Path | None = None) -> dict[str, object]:
         assert sid1 is not None
         journal.complete_step(sid1, json.dumps({"done": True}), 0.0, 5, model_id="fake", tokens=50)
 
-        # Simulate Worker 1 claiming step 2 with short lease and dying via subprocess kill
-        sid2 = journal.claim_step(run_id, "judge", h2, lease_seconds=0.15)
+        # Simulate Worker 1 claiming real registered step case_view with short lease and dying
+        case_payload = json.dumps(
+            {
+                "as_of": "2019-12-31",
+                "lag_days": 0,
+                "demo_rows": [
+                    {"primaryid": 10, "caseid": 1, "caseversion": 1, "fda_dt": "2019-06-01"},
+                    {"primaryid": 11, "caseid": 1, "caseversion": 2, "fda_dt": "2019-09-01"},
+                    {"primaryid": 99, "caseid": 2, "caseversion": 1, "fda_dt": "2020-02-01"},
+                ],
+                "deleted_caseids": [],
+            }
+        )
+        sid2 = journal.claim_step(
+            run_id, "case_view", h2, lease_seconds=0.15, step_version="1", input_json=case_payload
+        )
         assert sid2 is not None
         proc = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(30)"],
@@ -59,7 +73,7 @@ def run_demo_kill(work_dir: pathlib.Path | None = None) -> dict[str, object]:
         proc.wait(timeout=5)
         print(f"Worker 1 (pid={proc.pid}) killed mid-step on step_id={sid2}.")
 
-        # Wait past lease expiry (0.15s) and launch Worker 2 CLI to reclaim and complete step 2
+        # Wait past lease expiry (0.15s) and launch Worker 2 CLI to reclaim and execute step 2
         time.sleep(0.25)
         subprocess.check_call(
             [
@@ -77,24 +91,33 @@ def run_demo_kill(work_dir: pathlib.Path | None = None) -> dict[str, object]:
             cwd=str(BACKEND),
         )
 
-        # Verify step 2 completed and cached LLM call produces 0 duplicate upstream calls
+        # Verify step 2 executed real case_view logic (no placeholder) and 0 dup LLM calls
         st1 = journal.step_status(run_id, "triage", h1)
-        st2 = journal.step_status(run_id, "judge", h2)
+        st2 = journal.step_status(run_id, "case_view", h2)
+        out2_raw = journal.get_step_output(run_id, "case_view", h2)
+        assert out2_raw is not None
+        out2 = json.loads(out2_raw)
+        assert "resumed_by_worker" not in out2
+        assert len(out2["cases"]) == 1
+        assert out2["cases"][0]["primaryid"] == 11
+        assert out2["dropped_future"] == 1
         c1_replay = mg.call("triage DRUGX", model_id="fake", as_of="2019-12-31")
         assert st1 == "completed"
         assert st2 == "completed"
         assert c1_replay.cache_hit is True
         assert mg.stats.total_calls == 1
         steps = journal.list_steps(run_id)
-        judge_step = next(s for s in steps if s.step_name == "judge")
-        assert judge_step.attempt >= 2
+        cv_step = next(s for s in steps if s.step_name == "case_view")
+        assert cv_step.attempt >= 2
 
         summary = {
             "run_id": run_id,
             "killed_pid": proc.pid,
             "step1_status": st1,
             "step2_status": st2,
-            "step2_attempts": judge_step.attempt,
+            "step2_attempts": cv_step.attempt,
+            "step2_cases_returned": len(out2["cases"]),
+            "step2_dropped_future": out2["dropped_future"],
             "upstream_llm_calls": mg.stats.total_calls,
             "cache_hits": mg.stats.cache_hits,
         }

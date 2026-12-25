@@ -9,7 +9,8 @@ from pydantic import BaseModel
 from sqlalchemy import create_engine
 
 from hindsight.orchestrator.journal import StepJournal
-from hindsight.pipeline import StepContext, clear_registry, get_step, list_steps, step
+from hindsight.pipeline import StepContext, get_step, list_steps, step
+from hindsight.pipeline.registry import _REGISTRY
 
 
 class _AddIn(BaseModel):
@@ -22,23 +23,27 @@ class _AddOut(BaseModel):
 
 
 def test_step_decorator_registers_typed_io() -> None:
-    clear_registry()
+    saved = dict(_REGISTRY)
+    _REGISTRY.clear()
+    try:
 
-    @step("unit_add", version="2")
-    def run_add(ctx: StepContext, inp: _AddIn) -> _AddOut:
-        return _AddOut(total=inp.x + inp.y)
+        @step("unit_add", version="2")
+        def run_add(ctx: StepContext, inp: _AddIn) -> _AddOut:
+            return _AddOut(total=inp.x + inp.y)
 
-    spec = get_step("unit_add")
-    assert spec.version == "2"
-    assert spec.input_model is _AddIn
-    assert spec.output_model is _AddOut
-    assert len(list_steps()) == 1
+        spec = get_step("unit_add")
+        assert spec.version == "2"
+        assert spec.input_model is _AddIn
+        assert spec.output_model is _AddOut
+        assert len(list_steps()) == 1
 
-    ctx = StepContext(run_id="r1", as_of="2019-06-30")
-    out = spec.execute(ctx, json.dumps({"x": 7, "y": 5}))
-    assert isinstance(out, _AddOut)
-    assert out.total == 12
-    clear_registry()
+        ctx = StepContext(run_id="r1", as_of="2019-06-30")
+        out = spec.execute(ctx, json.dumps({"x": 7, "y": 5}))
+        assert isinstance(out, _AddOut)
+        assert out.total == 12
+    finally:
+        _REGISTRY.clear()
+        _REGISTRY.update(saved)
 
 
 def test_journal_persists_step_version_and_input_json(tmp_path: pathlib.Path) -> None:

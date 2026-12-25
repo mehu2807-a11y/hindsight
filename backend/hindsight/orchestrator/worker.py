@@ -1,4 +1,4 @@
-"""Worker: claims steps from the journal, executes them, and resumes expired leases after kill."""
+"""Worker: claims steps from the journal, executes registered handlers, and resumes leases."""
 
 from __future__ import annotations
 
@@ -10,10 +10,18 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import structlog
+from pydantic import BaseModel
 from sqlalchemy import create_engine
 
-from hindsight.orchestrator.journal import StepJournal, tracer
+from hindsight.gateway.time_lock import TimeLockGateway
+from hindsight.llm.adapters import FakeAdapter
+from hindsight.llm.gateway import ModelGateway
+from hindsight.orchestrator.journal import StepJournal, StepRecord, tracer
+from hindsight.pipeline.context import StepContext
+from hindsight.pipeline.registry import get_step
+from hindsight.pipeline.steps import register_all_steps
 from hindsight.settings import settings
+from hindsight.verifier.check import Verifier
 
 logger = structlog.get_logger("hindsight.orchestrator.worker")
 
@@ -32,13 +40,29 @@ class StepResult:
     verifier_failures: list[str] = field(default_factory=list)
 
 
+def _serialize_output(payload_obj: Any) -> str:
+    if isinstance(payload_obj, BaseModel):
+        return json.dumps(payload_obj.model_dump(), sort_keys=True, default=str)
+    if isinstance(payload_obj, (dict, list)):
+        return json.dumps(payload_obj, sort_keys=True, default=str)
+    return str(payload_obj)
+
+
 class Worker:
     def __init__(self, journal: StepJournal, run_id: str, lease_seconds: float = 300.0):
         self.journal = journal
         self.run_id = run_id
         self.lease_seconds = lease_seconds
 
-    def run_step(self, step_name: str, input_hash: str, handler: Callable[[], Any]) -> Any:
+    def run_step(
+        self,
+        step_name: str,
+        input_hash: str,
+        handler: Callable[[], Any],
+        *,
+        step_version: str = "1",
+        input_json: str = "{}",
+    ) -> Any:
         existing = self.journal.get_step_output(self.run_id, step_name, input_hash)
         if existing is not None:
             try:
@@ -46,7 +70,14 @@ class Worker:
             except json.JSONDecodeError:
                 return existing
 
-        step_id = self.journal.claim_step(self.run_id, step_name, input_hash, self.lease_seconds)
+        step_id = self.journal.claim_step(
+            self.run_id,
+            step_name,
+            input_hash,
+            self.lease_seconds,
+            step_version=step_version,
+            input_json=input_json,
+        )
         if step_id is None:
             reclaimed = self.journal.resume_claimed(
                 self.run_id,
@@ -91,11 +122,7 @@ class Worker:
                     verifier_passed = True
                     verifier_failures = []
 
-                serialized = (
-                    json.dumps(payload_obj, default=str)
-                    if isinstance(payload_obj, (dict, list))
-                    else str(payload_obj)
-                )
+                serialized = _serialize_output(payload_obj)
                 self.journal.complete_step(
                     step_id=step_id,
                     output=serialized,
@@ -118,16 +145,109 @@ class Worker:
                 raise
 
 
+def _step_base_name(step_name: str) -> str:
+    return step_name.split(":", 1)[0].strip()
+
+
+def execute_journal_step(
+    journal: StepJournal,
+    step: StepRecord,
+    *,
+    gateway_db: str = ":memory:",
+    replay_mode: bool = True,
+) -> bool:
+    """Resolve and execute a claimed StepRecord via the step registry. Never writes placeholders."""
+    register_all_steps()
+    base_name = _step_base_name(step.step_name)
+    try:
+        spec = get_step(base_name)
+    except KeyError as exc:
+        journal.fail_step(step.id, f"unregistered_step: {exc}")
+        logger.warning(
+            "worker_unregistered_step",
+            step_id=step.id,
+            run_id=step.run_id,
+            step_name=step.step_name,
+        )
+        return False
+
+    run_info = journal.get_run(step.run_id) or {}
+    as_of = str(run_info.get("as_of") or "2019-12-31")
+    arm = str(run_info.get("arm") or "B3")
+    gw = TimeLockGateway(gateway_db)
+    mg = ModelGateway(adapter=FakeAdapter()) if replay_mode else ModelGateway(adapter=FakeAdapter())
+    verifier = Verifier(gw)
+    ctx = StepContext(
+        run_id=step.run_id,
+        as_of=as_of,
+        arm=arm,
+        gateway=gw,
+        model_gateway=mg,
+        verifier=verifier,
+        journal=journal,
+    )
+    start = time.time()
+    try:
+        result = spec.execute(ctx, step.input_json)
+        elapsed_ms = int((time.time() - start) * 1000)
+        if isinstance(result, StepResult):
+            serialized = _serialize_output(result.data)
+            journal.complete_step(
+                step_id=step.id,
+                output=serialized,
+                cost=result.cost_usd,
+                timing_ms=elapsed_ms,
+                model_id=result.model_id,
+                served_model=result.served_model,
+                tokens=result.tokens,
+                cache_hit=result.cache_hit,
+                verifier_passed=result.verifier_passed,
+                verifier_failures=result.verifier_failures,
+            )
+        else:
+            serialized = _serialize_output(result)
+            journal.complete_step(
+                step_id=step.id,
+                output=serialized,
+                cost=0.0,
+                timing_ms=elapsed_ms,
+            )
+        logger.info(
+            "worker_step_completed",
+            step_id=step.id,
+            run_id=step.run_id,
+            step_name=step.step_name,
+            timing_ms=elapsed_ms,
+            attempt=step.attempt,
+        )
+        return True
+    except Exception as exc:  # noqa: BLE001
+        journal.fail_step(step.id, str(exc))
+        logger.warning(
+            "worker_step_failed",
+            step_id=step.id,
+            run_id=step.run_id,
+            step_name=step.step_name,
+            error=str(exc),
+        )
+        return False
+    finally:
+        gw.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Hindsight durable step-journal worker")
     parser.add_argument("--run-id", default="", help="Optional run_id filter")
     parser.add_argument("--database-url", default=settings.database_url)
+    parser.add_argument("--gateway-db", default=":memory:")
     parser.add_argument("--lease-seconds", type=float, default=60.0)
+    parser.add_argument("--replay-mode", action="store_true", default=settings.replay_mode)
     parser.add_argument(
         "--once", action="store_true", help="Drain available pending/expired steps and exit"
     )
     args = parser.parse_args()
 
+    register_all_steps()
     engine = create_engine(args.database_url)
     journal = StepJournal(engine)
     logger.info("worker_started", run_id=args.run_id or "*", once=args.once)
@@ -147,11 +267,11 @@ def main() -> None:
             step_name=step.step_name,
             attempt=step.attempt,
         )
-        journal.complete_step(
-            step.id,
-            json.dumps({"resumed_by_worker": True, "attempt": step.attempt}),
-            0.0,
-            1,
+        execute_journal_step(
+            journal,
+            step,
+            gateway_db=args.gateway_db,
+            replay_mode=args.replay_mode,
         )
     engine.dispose()
 
@@ -160,4 +280,4 @@ if __name__ == "__main__":
     main()
 
 
-__all__ = ["StepResult", "Worker", "main"]
+__all__ = ["StepResult", "Worker", "execute_journal_step", "main"]
