@@ -9,6 +9,7 @@ ARM_B3 = "B3"  # full Hindsight
 ARM_B3F = "B3F"  # B3 + agent-selected Falsification Loop
 ARM_B3F_ALL = "B3F_ALL"  # B3 + all 7 falsification tests
 ARM_B3F_RAND = "B3F_RAND"  # B3 + k seeded random falsification tests
+ARM_B3F_ABSTAIN = "B3F_ABSTAIN"  # B3F + dual pinned Judge abstention (NEEDS_HUMAN)
 ARM_B3FM = "B3FM"  # B3F + Time-Locked Experiential Memory
 ARM_A1 = "A1"  # no Skeptic
 ARM_A2 = "A2"  # no Literature
@@ -23,6 +24,7 @@ ALL_ARMS = [
     ARM_B3F,
     ARM_B3F_ALL,
     ARM_B3F_RAND,
+    ARM_B3F_ABSTAIN,
     ARM_B3FM,
     ARM_A1,
     ARM_A2,
@@ -43,6 +45,7 @@ __all__ = [
     "ARM_B3F",
     "ARM_B3F_ALL",
     "ARM_B3F_RAND",
+    "ARM_B3F_ABSTAIN",
     "ARM_B3FM",
     "ARM_A1",
     "ARM_A2",

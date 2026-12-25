@@ -22,6 +22,7 @@ from hindsight.llm.gateway import ModelGateway
 
 DECISION_RANK: dict[str, int] = {
     "INVESTIGATE": 3,
+    "NEEDS_HUMAN": 2,
     "MONITOR": 2,
     "DISMISS": 1,
     "ALREADY_LABELED": 0,

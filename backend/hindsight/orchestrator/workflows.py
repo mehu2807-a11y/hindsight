@@ -79,6 +79,9 @@ class ReplayConfig:
     # Agency ablation controls (B3F_RAND / B3F_ALL)
     rand_test_budget: int = 3
     rand_seed: int = 42
+    # Dual-model Judge abstention (B3F_ABSTAIN)
+    enable_dual_judge: bool = False
+    judge_secondary_model_id: str = ""
 
 
 ALL_FALSIFICATION_TESTS: tuple[str, ...] = (
@@ -119,6 +122,7 @@ class Workflow:
         umls_index: UmlsIndex | None = None,
         adapters_by_role: dict[str, Any] | None = None,
         lesson_store: LessonStore | None = None,
+        judge_secondary_adapter: Any = None,
     ):
         self.gateway = gateway or TimeLockGateway(":memory:")
         self.model_gateway = model_gateway or ModelGateway(adapter=FakeAdapter())
@@ -126,6 +130,7 @@ class Workflow:
         self.umls_index = umls_index
         self.adapters_by_role = adapters_by_role or {}
         self.lesson_store = lesson_store
+        self.judge_secondary_adapter = judge_secondary_adapter
 
     def _agent_cfg(self, role: str) -> tuple[str | None, Any]:
         if isinstance(self.model_gateway.adapter, FakeAdapter):
@@ -273,8 +278,9 @@ class Workflow:
         judge_agent = JudgeAgent(self.model_gateway, *self._agent_cfg("judge"))
         writer_agent = DossierWriterAgent(self.model_gateway, *self._agent_cfg("writer"))
         retro_agent = RetrospectiveAgent(self.model_gateway, *self._agent_cfg("writer"))
-        use_falsification = arm in ("B3F", "B3FM", "B3F_ALL", "B3F_RAND")
-        agent_selects_tests = arm in ("B3F", "B3FM")
+        use_falsification = arm in ("B3F", "B3FM", "B3F_ALL", "B3F_RAND", "B3F_ABSTAIN")
+        agent_selects_tests = arm in ("B3F", "B3FM", "B3F_ABSTAIN")
+        use_dual_judge = bool(config.enable_dual_judge or arm == "B3F_ABSTAIN")
         use_memory = arm == "B3FM" and self.lesson_store is not None
         active_lessons: list[str] = []
 
@@ -1269,7 +1275,116 @@ class Workflow:
                         input_hash(rid, d_up, ev_name, as_of, "judge", arm),
                         _step_judge,
                     )
-                    judge_dict = judge_out if isinstance(judge_out, dict) else {}
+                    judge_dict = dict(judge_out) if isinstance(judge_out, dict) else {}
+
+                    if use_dual_judge:
+                        sec_adapter = (
+                            self.judge_secondary_adapter
+                            or self.adapters_by_role.get("judge_secondary")
+                        )
+                        sec_model_id = config.judge_secondary_model_id or (
+                            "gemini-3.5-flash-lite"
+                            if sec_adapter is not None and not isinstance(sec_adapter, FakeAdapter)
+                            else None
+                        )
+                        sec_judge = JudgeAgent(
+                            self.model_gateway,
+                            model_id=sec_model_id,
+                            adapter_override=sec_adapter,
+                        )
+
+                        def _step_judge_secondary(
+                            stm: dict[str, Any] = st_match,
+                            ft: dict[str, Any] = feat,
+                            so: Any = skeptic_out,
+                            ao: Any = advocate_out,
+                            lo: Any = label_out,
+                            lito: Any = lit_out,
+                            mo: Any = mech_out,
+                            evn: str = ev_name,
+                            d_vis: str = masked_name if arm == "M" else d_up,
+                            et: list[dict[str, Any]] = executed_tests,
+                            lsns: list[str] = active_lessons,
+                            sj: JudgeAgent = sec_judge,
+                        ) -> StepResult:
+                            try:
+                                out = sj.run(
+                                    verifier=verifier,
+                                    run_id=rid,
+                                    drug=d_vis,
+                                    event=evn,
+                                    stats=stm,
+                                    features=ft,
+                                    objections=(
+                                        so.get("objections", []) if isinstance(so, dict) else []
+                                    ),
+                                    rebuttals=(
+                                        ao.get("rebuttals", []) if isinstance(ao, dict) else []
+                                    ),
+                                    test_results=et,
+                                    require_test_evidence=bool(use_falsification and et),
+                                    lessons=lsns,
+                                    label=lo,
+                                    literature=lito,
+                                    mechanism=mo,
+                                    as_of=as_of,
+                                )
+                                out.ic025 = float(stm.get("ic025") or 0.0)
+                                out.a = int(stm.get("counts", {}).get("a", 0))
+                                return StepResult(
+                                    data=out.model_dump(),
+                                    model_id=sj.last_call.model_id if sj.last_call else "",
+                                    served_model=(
+                                        sj.last_call.served_model if sj.last_call else ""
+                                    ),
+                                    tokens=sj.last_call.tokens if sj.last_call else 0,
+                                    cost_usd=sj.last_call.cost_usd if sj.last_call else 0.0,
+                                    cache_hit=sj.last_call.cache_hit if sj.last_call else False,
+                                )
+                            except Exception:
+                                return StepResult(
+                                    data={
+                                        "decision": "MONITOR",
+                                        "confidence": "low",
+                                        "reasons": [],
+                                        "ic025": float(stm.get("ic025") or 0.0),
+                                        "a": int(stm.get("counts", {}).get("a", 0)),
+                                        "p_label_change_24m": 0.0,
+                                        "cited_test_evidence_ids": [],
+                                    }
+                                )
+
+                        sec_out = worker.run_step(
+                            f"judge_secondary:{d_up}:{ev_name}",
+                            input_hash(rid, d_up, ev_name, as_of, "judge_secondary", arm),
+                            _step_judge_secondary,
+                        )
+                        sec_dict = dict(sec_out) if isinstance(sec_out, dict) else {}
+                        p_dec = str(judge_dict.get("decision") or "MONITOR").upper()
+                        s_dec = str(sec_dict.get("decision") or "MONITOR").upper()
+                        disagreed = p_dec != s_dec
+                        p_prob = float(judge_dict.get("p_label_change_24m") or 0.0)
+                        s_prob = float(sec_dict.get("p_label_change_24m") or 0.0)
+                        judge_dict["p_label_change_24m"] = round(0.5 * (p_prob + s_prob), 4)
+                        judge_dict["dual_judge"] = {
+                            "primary_decision": p_dec,
+                            "secondary_decision": s_dec,
+                            "primary_served_model": (
+                                judge_agent.last_call.served_model
+                                if judge_agent.last_call
+                                else ""
+                            ),
+                            "secondary_served_model": (
+                                sec_judge.last_call.served_model if sec_judge.last_call else ""
+                            ),
+                            "disagreement": disagreed,
+                        }
+                        if disagreed:
+                            judge_dict["decision"] = "NEEDS_HUMAN"
+                            judge_dict["confidence"] = "low"
+                            judge_dict["abstained"] = True
+                        else:
+                            judge_dict["abstained"] = False
 
                 all_eids = [
                     x
