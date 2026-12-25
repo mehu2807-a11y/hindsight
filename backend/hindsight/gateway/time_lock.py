@@ -814,27 +814,4 @@ class TimeLockGateway:
             self.con.close()
 
 
-class EvalGateway(TimeLockGateway):
-    """Capability-separated subclass for the eval package only: reads SrLC and reference_set."""
-
-    def slrc_entries(
-        self, run_id: str, step: str, as_of: str | dt.date, entries: list[dict[str, Any]]
-    ) -> GatewayResponse:
-        as_of_s = _norm_as_of(as_of)
-        kept, dropped, reasons = self._drop_future(entries, as_of_s, require_source_date=True)
-        eids = self._store("srlc", None, as_of_s, kept)
-        self._audit(
-            run_id, step, "slrc_entries", "", as_of_s, len(kept), dropped, "; ".join(reasons[:5])
-        )
-        return GatewayResponse(
-            source_id="srlc",
-            source_date=None,
-            as_of=as_of_s,
-            items=kept,
-            dropped_future=dropped,
-            drop_reasons=reasons,
-            evidence_ids=eids,
-        )
-
-
-__all__ = ["TimeLockGateway", "EvalGateway", "GatewayResponse"]
+__all__ = ["TimeLockGateway", "GatewayResponse"]

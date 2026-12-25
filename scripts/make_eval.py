@@ -36,7 +36,7 @@ from hindsight.eval.metrics import paired_bootstrap_diff, write_evidence_md  # n
 from hindsight.eval.reference import load_reference_set, post_cutoff_positives  # noqa: E402
 from hindsight.eval.reproduce_baseline import reproduce_ic_baseline  # noqa: E402
 from hindsight.eval.runner import run_evaluation  # noqa: E402
-from hindsight.gateway.time_lock import EvalGateway  # noqa: E402
+from hindsight.gateway.time_lock import TimeLockGateway  # noqa: E402
 from hindsight.llm.adapters import BaseAdapter, FakeAdapter, build_adapter  # noqa: E402
 from hindsight.llm.cache import ResponseCache  # noqa: E402
 from hindsight.llm.gateway import ModelGateway  # noqa: E402
@@ -278,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         budget_tokens=settings.budget_tokens,
         budget_cost_usd=settings.budget_cost_usd,
     )
-    gw = EvalGateway(str(data_dir / "eval_gateway.db"))
+    gw = TimeLockGateway(str(data_dir / "eval_gateway.db"))
     engine = create_engine(f"sqlite:///{(data_dir / 'eval_journal.db').as_posix()}")
     journal = StepJournal(engine)
     wf = Workflow(

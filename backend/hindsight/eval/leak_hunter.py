@@ -418,12 +418,12 @@ def run_leak_hunter(tmp_dir: pathlib.Path | None = None) -> dict[str, Any]:
             "returned_future_row" if leaked_49 else "blocked_none",
         )
 
-        has_srlc_gt = hasattr(gw, "slrc_entries")
+        has_srlc_gt = hasattr(gw, "slrc_entries") or hasattr(gw, "srlc_entries")
         _add(
             "runtime_gateway_no_srlc_ground_truth",
             "TimeLockGateway",
             has_srlc_gt,
-            "exposed_slrc_entries" if has_srlc_gt else "method_absent",
+            "exposed_srlc_entries" if has_srlc_gt else "method_absent",
         )
     finally:
         gw.close()

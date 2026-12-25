@@ -65,26 +65,25 @@ def test_sql_as_of_wall_blocks_future_rows_in_every_table() -> None:
     )
     try:
         assert view.cutoff_date == "2019-05-31"
-        outputs = [
-            view.cases(),
-            view.drug(),
-            view.reactions(),
-            view.outcomes(),
-            view.indications(),
-            view.sources(),
-            view.ther(),
-            view.label("DRUGA"),
-            view.pubmed("DRUGA", "syncope"),
-        ]
-        assert [c["primaryid"] for c in outputs[0]] == [1]  # type: ignore[index]
-        assert len(outputs[1]) == 1  # type: ignore[arg-type]
-        assert len(outputs[2]) == 1  # type: ignore[arg-type]
-        assert len(outputs[3]) == 1  # type: ignore[arg-type]
-        assert len(outputs[4]) == 1  # type: ignore[arg-type]
-        assert len(outputs[5]) == 1  # type: ignore[arg-type]
-        assert len(outputs[6]) == 1  # type: ignore[arg-type]
-        assert outputs[7]["_content"] == "SAFE_LABEL_2018"  # type: ignore[index]
-        assert len(outputs[8]) == 1  # type: ignore[arg-type]
+        cases = view.cases()
+        drugs = view.drug()
+        reacs = view.reactions()
+        outcs = view.outcomes()
+        indis = view.indications()
+        srcs = view.sources()
+        thers = view.ther()
+        lbl = view.label("DRUGA")
+        pms = view.pubmed("DRUGA", "syncope")
+        outputs = [cases, drugs, reacs, outcs, indis, srcs, thers, lbl, pms]
+        assert [c["primaryid"] for c in cases] == [1]
+        assert len(drugs) == 1
+        assert len(reacs) == 1
+        assert len(outcs) == 1
+        assert len(indis) == 1
+        assert len(srcs) == 1
+        assert len(thers) == 1
+        assert lbl is not None and lbl["_content"] == "SAFE_LABEL_2018"
+        assert len(pms) == 1
         assert CANARY not in repr(outputs)
         assert view.dropped_future_second_line == 0
     finally:

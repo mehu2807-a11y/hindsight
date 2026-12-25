@@ -9,9 +9,10 @@ from sqlalchemy import create_engine
 
 from hindsight.api.app import app
 from hindsight.eval.bundle import export_evidence_bundle, verify_evidence_bundle
+from hindsight.eval.ground_truth import GroundTruthReader
 from hindsight.eval.metrics import evaluate_arm_results, generate_evidence_md, paired_bootstrap_diff
 from hindsight.eval.reference import Positive
-from hindsight.gateway.time_lock import EvalGateway, TimeLockGateway
+from hindsight.gateway.time_lock import TimeLockGateway
 from hindsight.ledger.sealed import verify_predictions, write_predictions
 from hindsight.llm.adapters import FakeAdapter
 from hindsight.llm.cache import ResponseCache
@@ -141,20 +142,19 @@ def test_eval_metrics_and_ledger_and_api(tmp_path: pathlib.Path) -> None:
     )
     assert verify_predictions(pred_path, info["sha256"]) is True
 
-    # EvalGateway allows srlc, TimeLockGateway does not
-    egw = EvalGateway(":memory:")
-    resp = egw.slrc_entries(
-        "r",
-        "s",
+    # GroundTruthReader allows srlc (isolated class), TimeLockGateway does not
+    reader = GroundTruthReader.open_for_eval()
+    kept, dropped = reader.srlc_entries(
         "2019-12-31",
         [
             {"source_date": "2019-01-01", "_content": "ok"},
             {"source_date": "2021-01-01", "_content": "future"},
         ],
     )
-    assert len(resp.items) == 1
-    assert resp.dropped_future == 1
+    assert len(kept) == 1
+    assert dropped == 1
     assert not hasattr(TimeLockGateway(":memory:"), "slrc_entries")
+    assert not hasattr(TimeLockGateway(":memory:"), "srlc_entries")
 
     client = TestClient(app)
     r_health = client.get("/health")
