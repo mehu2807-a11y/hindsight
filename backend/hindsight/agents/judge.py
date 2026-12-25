@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -34,6 +34,26 @@ class Reason(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
+FalsificationCheckName = Literal[
+    "indication_matched_prr",
+    "exclude_cosuspect",
+    "reporter_stratified",
+    "dechallenge_rechallenge",
+    "time_to_onset",
+    "duplicate_robust",
+    "stimulated_reporting",
+]
+
+
+class FalsificationCheck(BaseModel):
+    check: FalsificationCheckName
+    field: str = Field(..., min_length=1, max_length=64)
+    op: str = Field(..., pattern="^(>=|>|<=|<|==|!=)$")
+    value: float
+    horizon_quarters: int = Field(..., ge=1, le=8)
+    agent: str = "judge"
+
+
 class JudgeOutput(BaseModel):
     decision: str = Field(..., pattern="^(INVESTIGATE|MONITOR|DISMISS)$")
     confidence: str = Field(..., pattern="^(low|medium|high)$")
@@ -42,6 +62,7 @@ class JudgeOutput(BaseModel):
     a: int = 0
     p_label_change_24m: float = Field(default=0.0, ge=0.0, le=1.0)
     cited_test_evidence_ids: list[str] = Field(default_factory=list)
+    checks: list[FalsificationCheck] = Field(default_factory=list, max_length=3)
 
 
 def priority_key(judge: JudgeOutput | dict[str, Any]) -> tuple[int, int, float, int]:
@@ -136,7 +157,8 @@ class JudgeAgent(Agent[JudgeOutput]):
             f"Mech: {compact_mech(kwargs.get('mechanism'), aliases)}\n"
             "Return decision (INVESTIGATE/MONITOR/DISMISS), confidence, p_label_change_24m "
             "(0..1 probability FDA updates label within 24 months), concise reasons citing "
-            "exact E# IDs, ic025, and a."
+            "exact E# IDs, ic025, a, and optional 1-3 machine-checkable checks "
+            "({check, field, op, value, horizon_quarters} over the 7 falsification tests)."
         )
 
     def build_inputs(self, **kwargs: Any) -> dict[str, Any]:
@@ -200,12 +222,15 @@ class JudgeAgent(Agent[JudgeOutput]):
             a=parsed.a,
             p_label_change_24m=parsed.p_label_change_24m,
             cited_test_evidence_ids=parsed.cited_test_evidence_ids,
+            checks=parsed.checks,
         )
 
 
 __all__ = [
     "JudgeAgent",
     "JudgeOutput",
+    "FalsificationCheck",
+    "FalsificationCheckName",
     "Reason",
     "DECISION_RANK",
     "CONFIDENCE_RANK",

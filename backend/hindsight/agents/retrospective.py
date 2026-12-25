@@ -107,6 +107,48 @@ class RetrospectiveAgent(Agent[RetrospectiveOutput]):
             drafts = self._deterministic_fallback_lessons(resp.items, prior_dossiers)
         return lesson_store.add_lessons(drafts, source_date=as_of, max_per_batch=5)
 
+    def record_self_grade_misses(
+        self,
+        *,
+        lesson_store: LessonStore,
+        miss_rows: list[dict[str, Any]],
+    ) -> list[Lesson]:
+        """Convert self-grading MISS rows into lessons dated strictly at T+k (target_date)."""
+        by_date: dict[str, list[dict[str, Any]]] = {}
+        for row in miss_rows:
+            if str(row.get("outcome", "")).upper() != "MISS":
+                continue
+            target_dt = str(row.get("target_date") or "").strip()[:10]
+            if not target_dt:
+                continue
+            chk = str(row.get("check") or "test")
+            fld = str(row.get("field") or "value")
+            op = str(row.get("op") or "")
+            exp = row.get("expected_value")
+            obs = row.get("observed_value")
+            ev = str(row.get("event") or "").lower()
+            d_cls = str(row.get("drug_class") or "")
+            eid = str(row.get("evidence_id") or "")
+            draft = {
+                "text": (
+                    f"Self-grade MISS on {chk}.{fld}: predicted {op} {exp}, "
+                    f"observed {obs} at {target_dt} ({ev or 'signal'}); recalibrate expectations."
+                )[:280],
+                "drug_class": d_cls,
+                "tags": [chk, fld, "self_grade_miss", *([ev] if ev else [])],
+                "evidence_ids": [eid] if eid else [],
+            }
+            by_date.setdefault(target_dt, []).append(draft)
+
+        stored: list[Lesson] = []
+        for target_dt in sorted(by_date):
+            stored.extend(
+                lesson_store.add_lessons(
+                    by_date[target_dt], source_date=target_dt, max_per_batch=5
+                )
+            )
+        return stored
+
     @staticmethod
     def _deterministic_fallback_lessons(
         public_srlc: list[dict[str, Any]],

@@ -32,6 +32,7 @@ from hindsight.llm.gateway import ModelGateway
 from hindsight.memory.store import LessonStore
 from hindsight.orchestrator.budgets import Budget
 from hindsight.orchestrator.journal import StepJournal
+from hindsight.orchestrator.self_grade import grade_prediction_checks, summarize_self_grades
 from hindsight.orchestrator.worker import StepResult, Worker
 from hindsight.profiler import features as profiler_features
 from hindsight.settings import settings
@@ -1405,6 +1406,37 @@ class Workflow:
         }
         self.journal.finish_run(rid, final_status, result_summary)
         return result_summary
+
+    def grade_pending_checks(
+        self,
+        *,
+        predictions: list[dict[str, Any]],
+        eval_as_of: str,
+        faers_bundle: dict[str, Any] | None = None,
+        faers_bundles_by_date: dict[str, dict[str, Any]] | None = None,
+        lag_days: int = 90,
+        run_id: str = "",
+        outcome_by_pair: dict[tuple[str, str], int] | None = None,
+    ) -> dict[str, Any]:
+        """Grade Judge checks at T+k strictly via gateway <= T+k and store MISS lessons."""
+        rid = run_id or new_run_id()
+        retro = RetrospectiveAgent(self.model_gateway, *self._agent_cfg("writer"))
+        graded, written = grade_prediction_checks(
+            predictions=predictions,
+            gateway=self.gateway,
+            eval_as_of=eval_as_of,
+            faers_bundle=faers_bundle,
+            faers_bundles_by_date=faers_bundles_by_date,
+            lag_days=lag_days,
+            run_id=rid,
+            lesson_store=self.lesson_store,
+            retro_agent=retro,
+        )
+        return {
+            "graded": graded,
+            "summary": summarize_self_grades(graded, outcome_by_pair=outcome_by_pair),
+            "lessons_written": len(written),
+        }
 
 
 __all__ = ["Workflow", "ReplayConfig", "EvalConfig"]
