@@ -1,0 +1,679 @@
+{
+  "dev": [
+    "BREXPIPRAZOLE",
+    "CANGRELOR",
+    "DACLATASVIR DIHYDROCHLORIDE",
+    "DACLIZUMAB",
+    "DEFIBROTIDE SODIUM",
+    "DINUTUXIMAB",
+    "ELOTUZUMAB",
+    "ETEPLIRSEN",
+    "GALLIUM DOTATATE GA-68",
+    "IDARUCIZUMAB",
+    "IVABRADINE HYDROCHLORIDE",
+    "LIFITEGRAST",
+    "OBETICHOLIC ACID",
+    "OBILTOXAXIMAB",
+    "OLARATUMAB",
+    "PANOBINOSTAT LACTATE",
+    "PARATHYROID HORMONE",
+    "SEBELIPASE ALFA",
+    "SONIDEGIB PHOSPHATE",
+    "TIPIRACIL HYDROCHLORIDE; TRIFLURIDINE"
+  ],
+  "test": [
+    "ALECTINIB HYDROCHLORIDE",
+    "ALIROCUMAB",
+    "ARIPIPRAZOLE LAUROXIL",
+    "ASFOTASE ALFA",
+    "ATEZOLIZUMAB",
+    "AVIBACTAM SODIUM; CEFTAZIDIME",
+    "BEZLOTOXUMAB",
+    "BRIVARACETAM",
+    "CARIPRAZINE HYDROCHLORIDE",
+    "CHOLIC ACID",
+    "COBICISTAT; ELVITEGRAVIR; EMTRICITABINE; TENOFOVIR ALAFENAMIDE FUMARATE",
+    "COBIMETINIB FUMARATE",
+    "CRISABOROLE",
+    "DARATUMUMAB",
+    "DEOXYCHOLIC ACID",
+    "EDOXABAN TOSYLATE",
+    "ELBASVIR; GRAZOPREVIR",
+    "ELUXADOLINE",
+    "EVOLOCUMAB",
+    "FLIBANSERIN",
+    "FLUCICLOVINE F-18",
+    "INSULIN DEGLUDEC",
+    "ISAVUCONAZONIUM SULFATE",
+    "IVACAFTOR; LUMACAFTOR",
+    "IXAZOMIB CITRATE",
+    "IXEKIZUMAB",
+    "LENVATINIB MESYLATE",
+    "LESINURAD",
+    "LIXISENATIDE",
+    "MEPOLIZUMAB",
+    "NECITUMUMAB",
+    "NUSINERSEN SODIUM",
+    "OSIMERTINIB MESYLATE",
+    "PALBOCICLIB",
+    "PATIROMER SORBITEX CALCIUM",
+    "PIMAVANSERIN TARTRATE",
+    "RESLIZUMAB",
+    "ROLAPITANT HYDROCHLORIDE",
+    "RUCAPARIB CAMSYLATE",
+    "SACUBITRIL; VALSARTAN",
+    "SECUKINUMAB",
+    "SELEXIPAG",
+    "SOFOSBUVIR; VELPATASVIR",
+    "SUGAMMADEX SODIUM",
+    "TRABECTEDIN",
+    "URIDINE TRIACETATE",
+    "VENETOCLAX"
+  ],
+  "seed": 42,
+  "cohort": [
+    {
+      "drug_id": "Drug-01",
+      "ingredient": "EDOXABAN TOSYLATE",
+      "brand": "SAVAYSA",
+      "application_number": "NDA206316",
+      "approval_date": "2015-01-08",
+      "drug_class": "",
+      "setid": "e77d3400-56ad-11e3-949a-0800200c9a66"
+    },
+    {
+      "drug_id": "Drug-02",
+      "ingredient": "SECUKINUMAB",
+      "brand": "COSENTYX",
+      "application_number": "BLA125504",
+      "approval_date": "2015-01-21",
+      "drug_class": "Interleukin-17A Antagonist [EPC]",
+      "setid": "77c4b13e-7df3-42d4-81db-3d0cddb7f67a"
+    },
+    {
+      "drug_id": "Drug-03",
+      "ingredient": "PARATHYROID HORMONE",
+      "brand": "NATPARA",
+      "application_number": "BLA125511",
+      "approval_date": "2015-01-23",
+      "drug_class": "",
+      "setid": ""
+    },
+    {
+      "drug_id": "Drug-04",
+      "ingredient": "PALBOCICLIB",
+      "brand": "IBRANCE",
+      "application_number": "NDA207103",
+      "approval_date": "2015-02-03",
+      "drug_class": "Kinase Inhibitor [EPC]",
+      "setid": "e0e6412f-50b4-4fd4-9364-62818d121a07"
+    },
+    {
+      "drug_id": "Drug-05",
+      "ingredient": "LENVATINIB MESYLATE",
+      "brand": "LENVIMA",
+      "application_number": "NDA206947",
+      "approval_date": "2015-02-13",
+      "drug_class": "",
+      "setid": "f4bedd21-efde-44c6-9d9c-b48b78d7ed1e"
+    },
+    {
+      "drug_id": "Drug-06",
+      "ingredient": "PANOBINOSTAT LACTATE",
+      "brand": "FARYDAK",
+      "application_number": "NDA205353",
+      "approval_date": "2015-02-23",
+      "drug_class": "",
+      "setid": "1b97bd3a-1040-4511-b0e6-4758e8083ae5"
+    },
+    {
+      "drug_id": "Drug-07",
+      "ingredient": "AVIBACTAM SODIUM; CEFTAZIDIME",
+      "brand": "AVYCAZ",
+      "application_number": "NDA206494",
+      "approval_date": "2015-02-25",
+      "drug_class": "",
+      "setid": "d9c2803f-dc9c-4b19-b4a3-8303bc8c15fd"
+    },
+    {
+      "drug_id": "Drug-08",
+      "ingredient": "ISAVUCONAZONIUM SULFATE",
+      "brand": "CRESEMBA",
+      "application_number": "NDA207500",
+      "approval_date": "2015-03-06",
+      "drug_class": "",
+      "setid": "8f7f73b8-586a-4df0-935f-fecd4696c16c"
+    },
+    {
+      "drug_id": "Drug-09",
+      "ingredient": "DINUTUXIMAB",
+      "brand": "UNITUXIN",
+      "application_number": "BLA125516",
+      "approval_date": "2015-03-10",
+      "drug_class": "Glycolipid Disialoganglioside-directed Antibody [EPC]",
+      "setid": "d66bdf0d-9d65-45de-ae5b-a58617c27492"
+    },
+    {
+      "drug_id": "Drug-10",
+      "ingredient": "CHOLIC ACID",
+      "brand": "CHOLBAM",
+      "application_number": "NDA205750",
+      "approval_date": "2015-03-17",
+      "drug_class": "Bile Acid [EPC]",
+      "setid": "5c6e4c9d-b85e-493f-9420-ab2fd0ff3723"
+    },
+    {
+      "drug_id": "Drug-11",
+      "ingredient": "IVABRADINE HYDROCHLORIDE",
+      "brand": "CORLANOR",
+      "application_number": "NDA206143",
+      "approval_date": "2015-04-15",
+      "drug_class": "",
+      "setid": "92018a65-38f6-45f7-91d4-a34921b81d0d"
+    },
+    {
+      "drug_id": "Drug-12",
+      "ingredient": "DEOXYCHOLIC ACID",
+      "brand": "KYBELLA",
+      "application_number": "NDA206333",
+      "approval_date": "2015-04-29",
+      "drug_class": "Cytolytic Agent [EPC]",
+      "setid": "fe431ed4-ea6f-4e99-b4bc-ec25ae7b8553"
+    },
+    {
+      "drug_id": "Drug-13",
+      "ingredient": "ELUXADOLINE",
+      "brand": "VIBERZI",
+      "application_number": "NDA206940",
+      "approval_date": "2015-05-27",
+      "drug_class": "mu-Opioid Receptor Agonist [EPC]",
+      "setid": "7821bd40-4c84-4984-951b-6436ae20421a"
+    },
+    {
+      "drug_id": "Drug-14",
+      "ingredient": "CANGRELOR",
+      "brand": "KENGREAL",
+      "application_number": "NDA204958",
+      "approval_date": "2015-06-22",
+      "drug_class": "P2Y12 Platelet Inhibitor [EPC]",
+      "setid": "88b434fa-8891-4fd5-9d86-7ea64667c08f"
+    },
+    {
+      "drug_id": "Drug-15",
+      "ingredient": "IVACAFTOR; LUMACAFTOR",
+      "brand": "ORKAMBI",
+      "application_number": "NDA206038",
+      "approval_date": "2015-07-02",
+      "drug_class": "Cystic Fibrosis Transmembrane Conductance Regulator Potentiator [EPC]",
+      "setid": "3fc1c40e-cfac-47a1-9e1a-61ead3570600"
+    },
+    {
+      "drug_id": "Drug-16",
+      "ingredient": "SACUBITRIL; VALSARTAN",
+      "brand": "ENTRESTO",
+      "application_number": "NDA207620",
+      "approval_date": "2015-07-07",
+      "drug_class": "Angiotensin 2 Receptor Blocker [EPC]",
+      "setid": "000dc81d-ab91-450c-8eae-8eb74e72296f"
+    },
+    {
+      "drug_id": "Drug-17",
+      "ingredient": "BREXPIPRAZOLE",
+      "brand": "REXULTI",
+      "application_number": "NDA205422",
+      "approval_date": "2015-07-10",
+      "drug_class": "Atypical Antipsychotic [EPC]",
+      "setid": "2d301358-6291-4ec1-bd87-37b4ad9bd850"
+    },
+    {
+      "drug_id": "Drug-18",
+      "ingredient": "ALIROCUMAB",
+      "brand": "PRALUENT",
+      "application_number": "BLA125559",
+      "approval_date": "2015-07-24",
+      "drug_class": "PCSK9 Inhibitor [EPC]",
+      "setid": "7bcfbac2-e8ac-4569-8edc-bcde3b1fd172"
+    },
+    {
+      "drug_id": "Drug-19",
+      "ingredient": "DACLATASVIR DIHYDROCHLORIDE",
+      "brand": "DAKLINZA",
+      "application_number": "NDA206843",
+      "approval_date": "2015-07-24",
+      "drug_class": "",
+      "setid": ""
+    },
+    {
+      "drug_id": "Drug-20",
+      "ingredient": "SONIDEGIB PHOSPHATE",
+      "brand": "ODOMZO",
+      "application_number": "NDA205266",
+      "approval_date": "2015-07-24",
+      "drug_class": "",
+      "setid": "028312dc-d155-4fd5-8abd-6bb9f011d3cc"
+    },
+    {
+      "drug_id": "Drug-21",
+      "ingredient": "FLIBANSERIN",
+      "brand": "ADDYI",
+      "application_number": "NDA022526",
+      "approval_date": "2015-08-18",
+      "drug_class": "",
+      "setid": "3819daf3-e935-2c53-c527-e1d57922f394"
+    },
+    {
+      "drug_id": "Drug-22",
+      "ingredient": "EVOLOCUMAB",
+      "brand": "REPATHA",
+      "application_number": "BLA125522",
+      "approval_date": "2015-08-27",
+      "drug_class": "PCSK9 Inhibitor [EPC]",
+      "setid": "cd61e902-166d-4aa6-9f3c-a18c1008d07e"
+    },
+    {
+      "drug_id": "Drug-23",
+      "ingredient": "ROLAPITANT HYDROCHLORIDE",
+      "brand": "VARUBI",
+      "application_number": "NDA206500",
+      "approval_date": "2015-09-01",
+      "drug_class": "",
+      "setid": "8670c3cf-82d9-466d-be49-de33d8c8742b"
+    },
+    {
+      "drug_id": "Drug-24",
+      "ingredient": "URIDINE TRIACETATE",
+      "brand": "XURIDEN",
+      "application_number": "NDA208169",
+      "approval_date": "2015-09-04",
+      "drug_class": "",
+      "setid": "88ca4d2b-3905-474b-9fd6-c81474f2fb4b"
+    },
+    {
+      "drug_id": "Drug-25",
+      "ingredient": "CARIPRAZINE HYDROCHLORIDE",
+      "brand": "VRAYLAR",
+      "application_number": "NDA204370",
+      "approval_date": "2015-09-17",
+      "drug_class": "Atypical Antipsychotic [EPC]",
+      "setid": "4b5f7c65-aa2d-452a-b3db-bc85c06ff12f"
+    },
+    {
+      "drug_id": "Drug-26",
+      "ingredient": "TIPIRACIL HYDROCHLORIDE; TRIFLURIDINE",
+      "brand": "LONSURF",
+      "application_number": "NDA207981",
+      "approval_date": "2015-09-22",
+      "drug_class": "Nucleoside Analog Antiviral [EPC]",
+      "setid": "f5beed22-d71d-4c0d-8dca-2c7317d65d85"
+    },
+    {
+      "drug_id": "Drug-27",
+      "ingredient": "INSULIN DEGLUDEC",
+      "brand": "TRESIBA",
+      "application_number": "BLA203314",
+      "approval_date": "2015-09-25",
+      "drug_class": "Insulin Analog [EPC]",
+      "setid": "456c5e87-3dfd-46fa-8ac0-c6128d4c97c6"
+    },
+    {
+      "drug_id": "Drug-28",
+      "ingredient": "ARIPIPRAZOLE LAUROXIL",
+      "brand": "ARISTADA",
+      "application_number": "NDA207533",
+      "approval_date": "2015-10-05",
+      "drug_class": "",
+      "setid": "17a8d11b-73b0-4833-a0b4-cf1ef85edefb"
+    },
+    {
+      "drug_id": "Drug-29",
+      "ingredient": "IDARUCIZUMAB",
+      "brand": "PRAXBIND",
+      "application_number": "BLA761025",
+      "approval_date": "2015-10-16",
+      "drug_class": "Humanized Monoclonal Antibody Fragment [EPC]",
+      "setid": "c7400f8a-dcf4-a6df-6d07-983081b1bf34"
+    },
+    {
+      "drug_id": "Drug-30",
+      "ingredient": "PATIROMER SORBITEX CALCIUM",
+      "brand": "VELTASSA",
+      "application_number": "NDA205739",
+      "approval_date": "2015-10-21",
+      "drug_class": "Potassium Binder [EPC]",
+      "setid": "bf002984-d6c9-46df-aecb-a07733f763c1"
+    },
+    {
+      "drug_id": "Drug-31",
+      "ingredient": "ASFOTASE ALFA",
+      "brand": "STRENSIQ",
+      "application_number": "BLA125513",
+      "approval_date": "2015-10-23",
+      "drug_class": "Tissue-nonspecific Alkaline Phosphatase [EPC]",
+      "setid": "3387574f-5eaa-4501-a71d-4cbfbd563031"
+    },
+    {
+      "drug_id": "Drug-32",
+      "ingredient": "TRABECTEDIN",
+      "brand": "YONDELIS",
+      "application_number": "NDA207953",
+      "approval_date": "2015-10-23",
+      "drug_class": "Alkylating Drug [EPC]",
+      "setid": "472bd78e-be17-4b9d-90f4-9482c3aec9ff"
+    },
+    {
+      "drug_id": "Drug-33",
+      "ingredient": "MEPOLIZUMAB",
+      "brand": "NUCALA",
+      "application_number": "BLA125526",
+      "approval_date": "2015-11-04",
+      "drug_class": "Interleukin-5 Antagonist [EPC]",
+      "setid": "fefb887c-e4ac-431e-8893-e9d1a5a63fea"
+    },
+    {
+      "drug_id": "Drug-34",
+      "ingredient": "COBICISTAT; ELVITEGRAVIR; EMTRICITABINE; TENOFOVIR ALAFENAMIDE FUMARATE",
+      "brand": "GENVOYA",
+      "application_number": "NDA207561",
+      "approval_date": "2015-11-05",
+      "drug_class": "Human Immunodeficiency Virus Integrase Strand Transfer Inhibitor [EPC]",
+      "setid": "34784acf-15ed-4715-b504-eb30430518e9"
+    },
+    {
+      "drug_id": "Drug-35",
+      "ingredient": "COBIMETINIB FUMARATE",
+      "brand": "COTELLIC",
+      "application_number": "NDA206192",
+      "approval_date": "2015-11-10",
+      "drug_class": "",
+      "setid": "c387579e-cee0-4334-bd1e-73f93ac1bde6"
+    },
+    {
+      "drug_id": "Drug-36",
+      "ingredient": "OSIMERTINIB MESYLATE",
+      "brand": "TAGRISSO",
+      "application_number": "NDA208065",
+      "approval_date": "2015-11-13",
+      "drug_class": "Kinase Inhibitor [EPC]",
+      "setid": "5e81b4a7-b971-45e1-9c31-29cea8c87ce7"
+    },
+    {
+      "drug_id": "Drug-37",
+      "ingredient": "DARATUMUMAB",
+      "brand": "DARZALEX",
+      "application_number": "BLA761036",
+      "approval_date": "2015-11-16",
+      "drug_class": "CD38-directed Cytolytic Antibody [EPC]",
+      "setid": "a4d0efe9-5e54-467e-9eb4-56fa7d53b60b"
+    },
+    {
+      "drug_id": "Drug-38",
+      "ingredient": "IXAZOMIB CITRATE",
+      "brand": "NINLARO",
+      "application_number": "NDA208462",
+      "approval_date": "2015-11-20",
+      "drug_class": "",
+      "setid": "038f2461-834b-4488-9ebd-863c83eef5a7"
+    },
+    {
+      "drug_id": "Drug-39",
+      "ingredient": "NECITUMUMAB",
+      "brand": "PORTRAZZA",
+      "application_number": "BLA125547",
+      "approval_date": "2015-11-24",
+      "drug_class": "",
+      "setid": ""
+    },
+    {
+      "drug_id": "Drug-40",
+      "ingredient": "ELOTUZUMAB",
+      "brand": "EMPLICITI",
+      "application_number": "BLA761035",
+      "approval_date": "2015-11-30",
+      "drug_class": "SLAMF7-directed Immunostimulatory Antibody [EPC]",
+      "setid": "80686b7e-f6f4-4154-b5c0-c846425e2d91"
+    },
+    {
+      "drug_id": "Drug-41",
+      "ingredient": "SEBELIPASE ALFA",
+      "brand": "KANUMA",
+      "application_number": "BLA125561",
+      "approval_date": "2015-12-08",
+      "drug_class": "Hydrolytic Lysosomal Cholesteryl Ester-specific Enzyme [EPC]",
+      "setid": "83a77b9d-42f0-4645-8420-786285da7326"
+    },
+    {
+      "drug_id": "Drug-42",
+      "ingredient": "ALECTINIB HYDROCHLORIDE",
+      "brand": "ALECENSA",
+      "application_number": "NDA208434",
+      "approval_date": "2015-12-11",
+      "drug_class": "",
+      "setid": "42c49deb-713b-427a-9670-08af08adcffb"
+    },
+    {
+      "drug_id": "Drug-43",
+      "ingredient": "SUGAMMADEX SODIUM",
+      "brand": "BRIDION",
+      "application_number": "NDA022225",
+      "approval_date": "2015-12-15",
+      "drug_class": "",
+      "setid": "5171d883-fe8f-482c-97ab-40b00975b64a"
+    },
+    {
+      "drug_id": "Drug-44",
+      "ingredient": "SELEXIPAG",
+      "brand": "UPTRAVI",
+      "application_number": "NDA207947",
+      "approval_date": "2015-12-21",
+      "drug_class": "Prostacyclin Receptor Agonist [EPC]",
+      "setid": "a7a23b87-f892-4e2c-8e2e-ebf841220f90"
+    },
+    {
+      "drug_id": "Drug-45",
+      "ingredient": "LESINURAD",
+      "brand": "ZURAMPIC",
+      "application_number": "NDA207988",
+      "approval_date": "2015-12-22",
+      "drug_class": "",
+      "setid": ""
+    },
+    {
+      "drug_id": "Drug-46",
+      "ingredient": "ELBASVIR; GRAZOPREVIR",
+      "brand": "ZEPATIER",
+      "application_number": "NDA208261",
+      "approval_date": "2016-01-28",
+      "drug_class": "Hepatitis C Virus NS5A Inhibitor [EPC]",
+      "setid": "164dc02a-9180-426a-b8b5-04ab39d2bbd4"
+    },
+    {
+      "drug_id": "Drug-47",
+      "ingredient": "BRIVARACETAM",
+      "brand": "BRIVIACT",
+      "application_number": "NDA205836",
+      "approval_date": "2016-02-18",
+      "drug_class": "",
+      "setid": "3cf2f439-0e97-443e-8e33-25ecef616f6c"
+    },
+    {
+      "drug_id": "Drug-48",
+      "ingredient": "OBILTOXAXIMAB",
+      "brand": "ANTHIM",
+      "application_number": "BLA125509",
+      "approval_date": "2016-03-18",
+      "drug_class": "Anthrax Protective Antigen-directed Antibody [EPC]",
+      "setid": "39ad8799-00a4-4fc8-9852-c0536350c474"
+    },
+    {
+      "drug_id": "Drug-49",
+      "ingredient": "IXEKIZUMAB",
+      "brand": "TALTZ",
+      "application_number": "BLA125521",
+      "approval_date": "2016-03-22",
+      "drug_class": "Interleukin-17A Antagonist [EPC]",
+      "setid": "ac96658a-d7dc-4c7c-8928-2adcdf4318b2"
+    },
+    {
+      "drug_id": "Drug-50",
+      "ingredient": "RESLIZUMAB",
+      "brand": "CINQAIR",
+      "application_number": "BLA761033",
+      "approval_date": "2016-03-23",
+      "drug_class": "Interleukin-5 Antagonist [EPC]",
+      "setid": "053b9158-2a5b-48b9-bf47-5fa78a35ec33"
+    },
+    {
+      "drug_id": "Drug-51",
+      "ingredient": "DEFIBROTIDE SODIUM",
+      "brand": "DEFITELIO",
+      "application_number": "NDA208114",
+      "approval_date": "2016-03-30",
+      "drug_class": "",
+      "setid": "2c3db989-d7ad-41ed-9ebf-698dcf6c24ec"
+    },
+    {
+      "drug_id": "Drug-52",
+      "ingredient": "VENETOCLAX",
+      "brand": "VENCLEXTA",
+      "application_number": "NDA208573",
+      "approval_date": "2016-04-11",
+      "drug_class": "BCL-2 Inhibitor [EPC]",
+      "setid": "b118a40d-6b56-cee3-10f6-ded821a97018"
+    },
+    {
+      "drug_id": "Drug-53",
+      "ingredient": "PIMAVANSERIN TARTRATE",
+      "brand": "NUPLAZID",
+      "application_number": "NDA207318",
+      "approval_date": "2016-04-29",
+      "drug_class": "",
+      "setid": "1e6bea44-57d6-4bac-9328-46e1ee59f83b"
+    },
+    {
+      "drug_id": "Drug-54",
+      "ingredient": "ATEZOLIZUMAB",
+      "brand": "TECENTRIQ",
+      "application_number": "BLA761034",
+      "approval_date": "2016-05-18",
+      "drug_class": "Programmed Death Receptor-1 Blocking Antibody [EPC]",
+      "setid": "6fa682c9-a312-4932-9831-f286908660ee"
+    },
+    {
+      "drug_id": "Drug-55",
+      "ingredient": "DACLIZUMAB",
+      "brand": "ZINBRYTA",
+      "application_number": "BLA761029",
+      "approval_date": "2016-05-27",
+      "drug_class": "",
+      "setid": ""
+    },
+    {
+      "drug_id": "Drug-56",
+      "ingredient": "FLUCICLOVINE F-18",
+      "brand": "AXUMIN",
+      "application_number": "NDA208054",
+      "approval_date": "2016-05-27",
+      "drug_class": "Radioactive Diagnostic Agent [EPC]",
+      "setid": "389a502e-a7d5-43dd-b6bf-f022ff23f3b9"
+    },
+    {
+      "drug_id": "Drug-57",
+      "ingredient": "OBETICHOLIC ACID",
+      "brand": "OCALIVA",
+      "application_number": "NDA207999",
+      "approval_date": "2016-05-27",
+      "drug_class": "",
+      "setid": ""
+    },
+    {
+      "drug_id": "Drug-58",
+      "ingredient": "GALLIUM DOTATATE GA-68",
+      "brand": "NETSPOT",
+      "application_number": "NDA208547",
+      "approval_date": "2016-06-01",
+      "drug_class": "",
+      "setid": "b2b3be70-17d8-4093-896c-f1c54a2cf242"
+    },
+    {
+      "drug_id": "Drug-59",
+      "ingredient": "SOFOSBUVIR; VELPATASVIR",
+      "brand": "EPCLUSA",
+      "application_number": "NDA208341",
+      "approval_date": "2016-06-28",
+      "drug_class": "Hepatitis C Virus Nucleotide Analog NS5B Polymerase Inhibitor [EPC]",
+      "setid": "7f30631a-ee3b-4cfe-866b-964df3f0a44f"
+    },
+    {
+      "drug_id": "Drug-60",
+      "ingredient": "LIFITEGRAST",
+      "brand": "XIIDRA",
+      "application_number": "NDA208073",
+      "approval_date": "2016-07-11",
+      "drug_class": "Lymphocyte Function-Associated Antigen-1 Antagonist [EPC]",
+      "setid": "8589d376-ac10-4ddb-9c53-2e0c8d5675c4"
+    },
+    {
+      "drug_id": "Drug-61",
+      "ingredient": "LIXISENATIDE",
+      "brand": "ADLYXIN",
+      "application_number": "BLA208471",
+      "approval_date": "2016-07-27",
+      "drug_class": "",
+      "setid": ""
+    },
+    {
+      "drug_id": "Drug-62",
+      "ingredient": "ETEPLIRSEN",
+      "brand": "EXONDYS 51",
+      "application_number": "NDA206488",
+      "approval_date": "2016-09-19",
+      "drug_class": "Antisense Oligonucleotide [EPC]",
+      "setid": "33bff678-7829-479e-9110-b8e33a0bc0aa"
+    },
+    {
+      "drug_id": "Drug-63",
+      "ingredient": "OLARATUMAB",
+      "brand": "LARTRUVO",
+      "application_number": "BLA761038",
+      "approval_date": "2016-10-19",
+      "drug_class": "",
+      "setid": ""
+    },
+    {
+      "drug_id": "Drug-64",
+      "ingredient": "BEZLOTOXUMAB",
+      "brand": "ZINPLAVA",
+      "application_number": "BLA761046",
+      "approval_date": "2016-10-21",
+      "drug_class": "",
+      "setid": "8f479bfe-2bfa-4cc5-9aee-1357364480b0"
+    },
+    {
+      "drug_id": "Drug-65",
+      "ingredient": "CRISABOROLE",
+      "brand": "EUCRISA",
+      "application_number": "NDA207695",
+      "approval_date": "2016-12-14",
+      "drug_class": "Phosphodiesterase 4 Inhibitor [EPC]",
+      "setid": "609b77de-1ca3-4783-b8f5-01a9c0f1d77d"
+    },
+    {
+      "drug_id": "Drug-66",
+      "ingredient": "RUCAPARIB CAMSYLATE",
+      "brand": "RUBRACA",
+      "application_number": "NDA209115",
+      "approval_date": "2016-12-19",
+      "drug_class": "",
+      "setid": "0295d202-1cfe-7659-e063-6294a90a476e"
+    },
+    {
+      "drug_id": "Drug-67",
+      "ingredient": "NUSINERSEN SODIUM",
+      "brand": "SPINRAZA",
+      "application_number": "NDA209531",
+      "approval_date": "2016-12-23",
+      "drug_class": "Survival Motor Neuron-2-directed RNA Interaction [EPC]",
+      "setid": "dd70cd5f-b0fc-4ba4-a5ea-89a34778bd94"
+    }
+  ]
+}

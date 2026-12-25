@@ -1,0 +1,10 @@
+{
+  "tables": [
+    "THER"
+  ],
+  "zips_found": 56,
+  "quarters_processed": 56,
+  "ther_total_accepted": 29679144,
+  "ther_total_rejected": 0,
+  "elapsed_s": 125.8
+}

@@ -1,0 +1,46 @@
+# Hindsight configuration (pre-tuning protocol default; awaiting human reference_set.parquet)
+# Update ONLY via dev-set tuning after docs/EVAL_OBJECTIVE.md and data/reference_set.parquet
+# are human-approved. Never tune on the test set.
+status: protocol_default_untuned
+protocol_id: hindsight_v1
+split_tuned_on: none_yet
+alert_budget_k: 10
+lag_days: 90
+
+stage_a:
+  candidate_rule: union
+  a_min: 3
+  ic025_threshold: 0.0
+  prr_threshold: 2.0
+  triage_pool_size: 50
+  enable_filters: true
+  indication_overlap_max: 0.35
+  drug_roles:
+    - PS
+    - SS
+  cusum_h: 4.0
+  priority_order: ic025_then_a
+
+stage_b:
+  provider_default: google
+  models:
+    triage: gemini-3.1-flash-lite-preview
+    label: gemini-3.1-flash-lite-preview
+    literature: gemini-3.1-flash-lite-preview
+    skeptic: gemini-2.5-flash
+    mechanism: gemini-3.1-flash-lite-preview
+    advocate: gemini-3.1-flash-lite-preview
+    judge: gemini-2.5-flash
+    writer: gemini-3.1-flash-lite-preview
+  stated_training_cutoff: "2025-01-31"
+  debate_rounds: 1
+  max_abstracts: 5
+  skeptic_severity_threshold: 2
+  judge_mode: free
+  judge_samples: 1
+  judge_temperature: 0.0
+
+stage_c:
+  learned_reranker: skipped_insufficient_dev_positives
+  min_dev_positives_required: 40
+  observed_dev_positives: 0

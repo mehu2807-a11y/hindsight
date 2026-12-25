@@ -1,0 +1,113 @@
+{
+  "as_of": "2026-09-30",
+  "disclaimer": "These cannot be evaluated until future label changes occur.",
+  "predictions": [
+    {
+      "as_of": "2026-09-30",
+      "confidence": "high",
+      "decision": "MONITOR",
+      "dossier_id": "8b4713800b4f3cac",
+      "drug": "PARATHYROID HORMONE",
+      "evidence_ids": [
+        "4c7ad7c056f70b46ee1d7b79ce45facc41129d70b64b6d50717165406219bdee",
+        "97afc1fa3aa46025a40b410d8eb29cc03384a413317ecc9b5be94f0da38a8b71",
+        "99b305360d1e16eba8a583ac89109bb87376a8b75637328a4a859c0f6171856a",
+        "b98d58ad5982b6bd0e677b278af154b1a432b80c6540cb7e2490d379c18a0936",
+        "c2bc90a21334d5a26c097a6963a3d6d01f41da34b81f47b35f04675ccf7a440d",
+        "fe1316daffbde24542f17aa7006c0c0432b8b5c6c74c45557f74132e6b993b42"
+      ],
+      "pt": "blood calcium decreased",
+      "run_id": "3ad3262ae07e4c49b352c312d5805635",
+      "stats": {
+        "a": 697,
+        "ic025": 7.946150899247869,
+        "prr": 362.82664015304465
+      }
+    },
+    {
+      "as_of": "2026-09-30",
+      "confidence": "high",
+      "decision": "MONITOR",
+      "dossier_id": "db109dacc2bcddc7",
+      "drug": "PANOBINOSTAT LACTATE",
+      "evidence_ids": [
+        "26aa1c15faa9e84de2023dca86539d93d6faffa5074509a5f32cc12f457f7435",
+        "3b3445d1ce655b9aa1290b334687ec13113dc87cfdf5eab11b2eed25125a37b3",
+        "569a133a49362da04d4b854a3821969eca1cd5bfeb01461d895ddfe7b94e4777",
+        "fb308e3c18ec365cba03c7ffbfc22b66ae5eeff08e631dbe051268117465069a"
+      ],
+      "pt": "platelet count decreased",
+      "run_id": "b05dc20dfa6f40688c7cafb191e86186",
+      "stats": {
+        "a": 190,
+        "ic025": 4.090301447578109,
+        "prr": 21.224066731623275
+      }
+    },
+    {
+      "as_of": "2026-09-30",
+      "confidence": "high",
+      "decision": "MONITOR",
+      "dossier_id": "460df7795f17e7ed",
+      "drug": "DINUTUXIMAB",
+      "evidence_ids": [
+        "3230c9f870c86fc815bcccf82e1c8ca093493f436d6a9dc045eca1e0d5002df2",
+        "432ed00ce9fe0418e928773ac547c9dc0e3176b64cf3f20bfa5f004d975bfbc4",
+        "44679c10b2805ecdb3928a9fa4999963ecedd366bd1755c803e07e4701d243a5",
+        "6b6a54089ed826050f343ae9a026a21ea8b5a09f340112a90f9034dd22970333",
+        "9ca64db27ceac7dbfbefb1b20c53562c35ae13969457ece871500cb697f00649"
+      ],
+      "pt": "capillary leak syndrome",
+      "run_id": "110fe3de1ad346a48cb205c33b706374",
+      "stats": {
+        "a": 41,
+        "ic025": 5.639006760439218,
+        "prr": 520.2291145904701
+      }
+    },
+    {
+      "as_of": "2026-09-30",
+      "confidence": "high",
+      "decision": "MONITOR",
+      "dossier_id": "78d76390142ede40",
+      "drug": "IVABRADINE HYDROCHLORIDE",
+      "evidence_ids": [
+        "0f9c448ad0add0229d40c83b08156750e1c2bae38ac3955b33527e916273f7ce",
+        "70d000faa567232dbbcf83751861370260b223c6ef981168da110888af1a93f9",
+        "b8d01441b5017c0957966e9fd9e39529722939ef3e706985a153bb5afde12ed5",
+        "ca02bc62eec36e3665c237a773777ea068662a72f391a44e6266e7353cc541c0",
+        "fa8a69b4c1deb581417f7618b607e444e05b7e364df80fc24c891349bcac620f"
+      ],
+      "pt": "photopsia",
+      "run_id": "4c21150b55bb4fe6807aa307d7a9493d",
+      "stats": {
+        "a": 120,
+        "ic025": 5.7659258459378595,
+        "prr": 94.88620131621535
+      }
+    },
+    {
+      "as_of": "2026-09-30",
+      "confidence": "high",
+      "decision": "MONITOR",
+      "dossier_id": "d5feecea9b987905",
+      "drug": "CANGRELOR",
+      "evidence_ids": [
+        "32ed2407d983633764d51eb75b21c1df6f2c6c3091b259c85c4fc3d553986a90",
+        "47b4f9c86ed0e0af9d793f42c33dc3d545673a1fae909a7e0a53636451f112de",
+        "6082ddaabc242d09f27a4d5e6f2ee9509f27256d4125594737c5a74ee87f428a",
+        "74de0ead63c731f80d00bfa76d50e8bbafd2b18b1043b08bc04b62e39ce3e261",
+        "99eb5ad0823d2ef956f5c21828f361b6a51c464c5eb580679df9725367427e50",
+        "abae0ecfdfaf91aa837a24e9e3f1e1fef5e45909926ea8e6ac34c5e5e5b70abb"
+      ],
+      "pt": "cardiogenic shock",
+      "run_id": "ddede3ee60d74271abbe21bb0dae50fb",
+      "stats": {
+        "a": 15,
+        "ic025": 3.5229219831380423,
+        "prr": 63.29658900483441
+      }
+    }
+  ],
+  "sealed_date": "2026-12-25"
+}

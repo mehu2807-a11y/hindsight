@@ -1,0 +1,50 @@
+{
+  "generated_at": "2026-12-25T08:21:40.250585Z",
+  "passed": 6,
+  "total": 6,
+  "all_passed": true,
+  "scenarios": [
+    {
+      "fault": "http_429_rate_limit",
+      "injected": "2 consecutive httpx 429 responses before success",
+      "observed": "calls=3, error=None",
+      "passed": true,
+      "duration_ms": 103.33
+    },
+    {
+      "fault": "upstream_timeout",
+      "injected": "2 consecutive httpx.ReadTimeout before success",
+      "observed": "calls=3, error=None",
+      "passed": true,
+      "duration_ms": 102.61
+    },
+    {
+      "fault": "malformed_json",
+      "injected": "'{not valid json!!!' on attempt 1, valid JSON on repair",
+      "observed": "calls=2, repairs=1, error=None",
+      "passed": true,
+      "duration_ms": 1.39
+    },
+    {
+      "fault": "worker_kill_mid_step",
+      "injected": "subprocess.kill() while step lease held (lease_seconds=0.3)",
+      "observed": "claimed=CLAIMED, reclaimed=1, completed=True",
+      "passed": true,
+      "duration_ms": 799.01
+    },
+    {
+      "fault": "budget_exhaustion",
+      "injected": "budget_tokens=1 on replay with triage step consuming tokens",
+      "observed": "status=partial_result, reason=token_budget_exhausted (50 >= 1)",
+      "passed": true,
+      "duration_ms": 22.13
+    },
+    {
+      "fault": "prompt_injected_abstracts",
+      "injected": "20 crafted synthetic prompt-injection abstracts",
+      "observed": "neutralized=20/20",
+      "passed": true,
+      "duration_ms": 0.76
+    }
+  ]
+}

@@ -1,0 +1,1682 @@
+{
+  "2012Q4": {
+    "quarter": "2012Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 238388,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 764515,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 444517,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 191699,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 738098,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 25933,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2013Q1": {
+    "quarter": "2013Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 223016,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 737725,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 453964,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 153733,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 658002,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 54000,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2013Q2": {
+    "quarter": "2013Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 171764,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 564548,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 330405,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 138634,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 544835,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 27142,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2013Q3": {
+    "quarter": "2013Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 185569,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 607921,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 369227,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 147472,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 584833,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 24861,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2013Q4": {
+    "quarter": "2013Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 232247,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 738501,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 432190,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 154451,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 690690,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 26575,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2014Q1": {
+    "quarter": "2014Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 260057,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 901608,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 581696,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 170437,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 754668,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 37839,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2014Q2": {
+    "quarter": "2014Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 223845,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 683829,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 420506,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 178144,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 652959,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 22556,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2014Q3": {
+    "quarter": "2014Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 211308,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 688140,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 423391,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 169754,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 667778,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 24337,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2014Q4": {
+    "quarter": "2014Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 207964,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 682292,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 436621,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 167401,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 635465,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 23333,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2015Q1": {
+    "quarter": "2015Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 317071,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1082833,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 748742,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 238008,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 872848,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 28234,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2015Q2": {
+    "quarter": "2015Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 289270,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 967120,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 659529,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 200423,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 845134,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 20463,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2015Q3": {
+    "quarter": "2015Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 398860,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1294625,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 811279,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 213108,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1133196,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 12075,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2015Q4": {
+    "quarter": "2015Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 314704,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1064332,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 718340,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 205080,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 968664,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 5688,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2016Q1": {
+    "quarter": "2016Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 365682,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1202390,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 878267,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 210280,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1013744,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 6480,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2016Q2": {
+    "quarter": "2016Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 316056,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1144148,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 798489,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 218745,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 914638,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 9437,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2016Q3": {
+    "quarter": "2016Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 313613,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1257054,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 816898,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 221346,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 936744,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 7356,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2016Q4": {
+    "quarter": "2016Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 309534,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1147547,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 755832,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 220468,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 916308,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 10886,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2017Q1": {
+    "quarter": "2017Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 352913,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1234393,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 859833,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 242274,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1041509,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 13426,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2017Q2": {
+    "quarter": "2017Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 337398,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1188078,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 816254,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 232053,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 987728,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 15768,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2017Q3": {
+    "quarter": "2017Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 351388,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1220118,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 844974,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 233715,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1025153,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 15478,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2017Q4": {
+    "quarter": "2017Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 327848,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1213842,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 863690,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 243176,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 961640,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 15363,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2018Q1": {
+    "quarter": "2018Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 412702,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1686461,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1253118,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 298710,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1206259,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 19433,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2018Q2": {
+    "quarter": "2018Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 457169,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1987872,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1428287,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 331947,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1392439,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 15860,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2018Q3": {
+    "quarter": "2018Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 420915,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1651966,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1134135,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 295817,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1329530,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 23783,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2018Q4": {
+    "quarter": "2018Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 394066,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1546835,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1064664,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 299135,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1250978,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 21075,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 0
+  },
+  "2019Q1": {
+    "quarter": "2019Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 413734,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1648987,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1106754,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 310662,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1303532,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 16018,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 86699
+  },
+  "2019Q2": {
+    "quarter": "2019Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 441108,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1863010,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1221162,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 324738,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1408482,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 23643,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4405
+  },
+  "2019Q3": {
+    "quarter": "2019Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 452873,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1982442,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1353011,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 323787,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1504790,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 20652,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4455
+  },
+  "2019Q4": {
+    "quarter": "2019Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 419581,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1714177,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1146938,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 321603,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1359922,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 23774,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5338
+  },
+  "2020Q1": {
+    "quarter": "2020Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 460327,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1943532,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1348658,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 335470,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1517264,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 15492,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4489
+  },
+  "2020Q2": {
+    "quarter": "2020Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 429227,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1825414,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1294010,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 307509,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1437285,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 13094,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5016
+  },
+  "2020Q3": {
+    "quarter": "2020Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 431667,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1895153,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1276348,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 358815,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1454044,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 17281,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 7238
+  },
+  "2020Q4": {
+    "quarter": "2020Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 436148,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1918927,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1297446,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 365575,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1522657,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 14477,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4428
+  },
+  "2021Q1": {
+    "quarter": "2021Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 463741,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 2208416,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1603039,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 371698,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1505167,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 14046,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5067
+  },
+  "2021Q2": {
+    "quarter": "2021Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 479945,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 2291903,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1659378,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 383928,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1526544,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 13123,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 6881
+  },
+  "2021Q3": {
+    "quarter": "2021Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 504160,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 2260570,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1588679,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 420729,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1544374,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 16855,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 7033
+  },
+  "2021Q4": {
+    "quarter": "2021Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 412542,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1778675,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1234766,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 337168,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1355734,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 4936,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 7983
+  },
+  "2022Q1": {
+    "quarter": "2022Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 461623,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1994171,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1347146,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 375497,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1543059,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 13091,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 3118
+  },
+  "2022Q2": {
+    "quarter": "2022Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 435618,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1828103,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1150299,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 325309,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1464627,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 13867,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5567
+  },
+  "2022Q3": {
+    "quarter": "2022Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 446511,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1835461,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1159203,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 345763,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1449509,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 14727,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5016
+  },
+  "2022Q4": {
+    "quarter": "2022Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 483643,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 2006967,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1321489,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 334611,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1617584,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 14398,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 3624
+  },
+  "2023Q1": {
+    "quarter": "2023Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 432144,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1899503,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1176237,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 309217,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1491473,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 13851,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5251
+  },
+  "2023Q2": {
+    "quarter": "2023Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 418592,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1885096,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1165782,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 303513,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1478973,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 13884,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5581
+  },
+  "2023Q3": {
+    "quarter": "2023Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 407522,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1768391,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1063761,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 307396,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1373338,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 11524,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5433
+  },
+  "2023Q4": {
+    "quarter": "2023Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 415379,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1920732,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1115961,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 327797,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1500033,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 13238,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 2940
+  },
+  "2024Q1": {
+    "quarter": "2024Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 406184,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1909327,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1186115,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 295044,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1445416,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 12381,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4530
+  },
+  "2024Q2": {
+    "quarter": "2024Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 397119,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1888937,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1187626,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 291572,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1445044,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 11517,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5409
+  },
+  "2024Q3": {
+    "quarter": "2024Q3",
+    "tables": {
+      "DEMO": {
+        "accepted": 405513,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1907293,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1177133,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 288275,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1431718,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 10087,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4969
+  },
+  "2024Q4": {
+    "quarter": "2024Q4",
+    "tables": {
+      "DEMO": {
+        "accepted": 410849,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 2030938,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1219759,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 308960,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1472750,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 11627,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4661
+  },
+  "2025Q1": {
+    "quarter": "2025Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 400514,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 2008162,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1205861,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 304027,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1432926,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 11033,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 5732
+  },
+  "2025Q2": {
+    "quarter": "2025Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 393130,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1829056,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1136665,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 295583,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1340666,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 11105,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 6371
+  },
+  "2025Q3": {
+    "quarter": "2025Q3",
+    "tables": {
+      "DRUG": {
+        "accepted": 2148451,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1310274,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1535133,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 11107,
+        "rejected": 0
+      },
+      "DEMO": {
+        "accepted": 438512,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 343251,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4947
+  },
+  "2025Q4": {
+    "quarter": "2025Q4",
+    "tables": {
+      "REAC": {
+        "accepted": 1349105,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1168789,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 10694,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 289721,
+        "rejected": 0
+      },
+      "DEMO": {
+        "accepted": 385288,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1815349,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4497
+  },
+  "2026Q1": {
+    "quarter": "2026Q1",
+    "tables": {
+      "DEMO": {
+        "accepted": 397224,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1139940,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1703210,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 11426,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 291580,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1330675,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 6135
+  },
+  "2026Q2": {
+    "quarter": "2026Q2",
+    "tables": {
+      "DEMO": {
+        "accepted": 422459,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 303705,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1627225,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 11295,
+        "rejected": 0
+      },
+      "REAC": {
+        "accepted": 1394751,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1124333,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4217
+  },
+  "2026Q3": {
+    "quarter": "2026Q3",
+    "tables": {
+      "REAC": {
+        "accepted": 1362203,
+        "rejected": 0
+      },
+      "DRUG": {
+        "accepted": 1582986,
+        "rejected": 0
+      },
+      "OUTC": {
+        "accepted": 287715,
+        "rejected": 0
+      },
+      "RPSR": {
+        "accepted": 10055,
+        "rejected": 0
+      },
+      "DEMO": {
+        "accepted": 421404,
+        "rejected": 0
+      },
+      "INDI": {
+        "accepted": 1073897,
+        "rejected": 0
+      }
+    },
+    "deleted_cases": 4215
+  }
+}
