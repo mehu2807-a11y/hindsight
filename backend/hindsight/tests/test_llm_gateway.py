@@ -20,8 +20,8 @@ def test_cache_hit_and_jsonl_roundtrip(tmp_path: pathlib.Path) -> None:
     cache = ResponseCache(dir=tmp_path / "c1")
     adapter = FakeAdapter(outputs={"hello": {"ok": True}})
     mg = ModelGateway(adapter=adapter, cache=cache)
-    r1 = mg.call("hello", model_id="fake", as_of="2019-12-31")
-    r2 = mg.call("hello", model_id="fake", as_of="2019-12-31")
+    r1 = mg.call("hello", model_id="fake-deterministic", as_of="2019-12-31")
+    r2 = mg.call("hello", model_id="fake-deterministic", as_of="2019-12-31")
     assert r1.cache_hit is False
     assert r2.cache_hit is True
     assert mg.stats.total_calls == 1
@@ -48,13 +48,16 @@ def test_structured_repair_and_budget_and_circuit_breaker() -> None:
 
     mg = ModelGateway(adapter=FakeAdapter(outputs={"check": _bad_then_good}), budget_tokens=60)
     res = mg.structured(
-        "check", model_id="fake", schema=_MiniSchema.model_json_schema(), pydantic_model=_MiniSchema
+        "check",
+        model_id="fake-deterministic",
+        schema=_MiniSchema.model_json_schema(),
+        pydantic_model=_MiniSchema,
     )
     assert res.error is None
     assert res.repair_attempts == 1
 
     # Budget now >= 60 tokens -> next call blocked gracefully
-    exhausted = mg.call("another prompt", model_id="fake")
+    exhausted = mg.call("another prompt", model_id="fake-deterministic")
     assert exhausted.error == "budget exhausted"
 
     # Circuit breaker opens after 3 failures

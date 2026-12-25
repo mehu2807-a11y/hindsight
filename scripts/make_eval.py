@@ -31,7 +31,7 @@ from hindsight.data.labels.dailymed import DailyMedClient  # noqa: E402
 from hindsight.data.pubmed.client import PubMedClient  # noqa: E402
 from hindsight.data.umls.loader import get_umls_index  # noqa: E402
 from hindsight.eval.ablation import compare_agency_ablation  # noqa: E402
-from hindsight.eval.arms import ALL_ARMS  # noqa: E402
+from hindsight.eval.arms import ALL_ARMS, is_statistical_arm  # noqa: E402
 from hindsight.eval.metrics import paired_bootstrap_diff, write_evidence_md  # noqa: E402
 from hindsight.eval.reference import load_reference_set, post_cutoff_positives  # noqa: E402
 from hindsight.eval.reproduce_baseline import reproduce_ic_baseline  # noqa: E402
@@ -92,6 +92,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--k", type=int, default=None)
     parser.add_argument("--lag-days", type=int, default=None)
     parser.add_argument("--replay-mode", action="store_true", default=settings.replay_mode)
+    parser.add_argument(
+        "--allow-fake",
+        action="store_true",
+        help="Explicitly permit FakeAdapter smoke runs (writes status='fake_smoke_test').",
+    )
     parser.add_argument(
         "--max-drugs", type=int, default=0, help="Optional cap on cohort drugs (0 = all)"
     )
@@ -156,6 +161,54 @@ def main(argv: list[str] | None = None) -> int:
     umls_idx = get_umls_index(settings.umls_data_dir)
     drug_aliases = umls_idx.build_drug_aliases(cohort_subset) if cohort_subset else {}
 
+    keys = {
+        "anthropic": settings.anthropic_api_key,
+        "openai": settings.openai_api_key,
+        "google": settings.google_api_key,
+        "gemini": settings.google_api_key,
+        "vertex": settings.google_api_key,
+    }
+    required_roles = (
+        "triage",
+        "label",
+        "literature",
+        "skeptic",
+        "mechanism",
+        "advocate",
+        "judge",
+        "writer",
+    )
+    needs_model = any(not is_statistical_arm(a.upper()) for a in args.arms)
+    missing_roles = [
+        f"{r} ({settings.model_for_role(r)[0]})"
+        for r in required_roles
+        if not keys.get(settings.model_for_role(r)[0])
+    ]
+    is_fake_run = False
+    if needs_model and (args.replay_mode or missing_roles):
+        if not args.allow_fake:
+            reason = (
+                "replay_mode is enabled"
+                if args.replay_mode
+                else f"missing live API keys for roles: {', '.join(missing_roles)}"
+            )
+            print(
+                f"make eval: REFUSING silent fake run ({reason}). "
+                "Provide live API keys with --replay-mode off, or pass --allow-fake "
+                "to write status='fake_smoke_test' into a separate directory."
+            )
+            return 1
+        is_fake_run = True
+        default_fake_dir = ROOT / settings.results_dir / "fake_smoke_test"
+        if not args.out_dir or pathlib.Path(args.out_dir).resolve() == (
+            ROOT / settings.results_dir
+        ).resolve():
+            results_root = default_fake_dir
+            results_root.mkdir(parents=True, exist_ok=True)
+        print(
+            f"make eval: --allow-fake enabled; writing fake_smoke_test to {results_root}"
+        )
+
     # Pre-slice FAERS DuckDB bundles once per unique replay date T
     faers_bundles_by_date: dict[str, dict[str, Any]] | None = None
     pq_root = data_dir / "faers_parquet"
@@ -190,48 +243,22 @@ def main(argv: list[str] | None = None) -> int:
     cache = ResponseCache(dir=ROOT / settings.cache_dir)
     adapter: BaseAdapter
     adapters_by_role: dict[str, BaseAdapter] = {}
-    has_live_key = bool(
-        settings.google_api_key or settings.anthropic_api_key or settings.openai_api_key
-    )
-    if args.replay_mode or not has_live_key:
+    if is_fake_run or not needs_model:
         adapter = FakeAdapter()
     else:
-        keys = {
-            "anthropic": settings.anthropic_api_key,
-            "openai": settings.openai_api_key,
-            "google": settings.google_api_key,
-            "gemini": settings.google_api_key,
-            "vertex": settings.google_api_key,
-        }
         provider, _, _ = settings.model_for_role("judge")
         key = keys.get(provider, "")
-        if not key:
-            for cand in ("google", "anthropic", "openai"):
-                if keys.get(cand):
-                    provider = cand
-                    key = keys[cand]
-                    break
         adapter = build_adapter(
             provider, api_key=key, google_api_mode=settings.google_api_mode
         )
         adapter_cache: dict[str, BaseAdapter] = {provider: adapter}
-        for role in (
-            "triage",
-            "label",
-            "literature",
-            "skeptic",
-            "mechanism",
-            "advocate",
-            "judge",
-            "writer",
-        ):
+        for role in required_roles:
             rp, _, _ = settings.model_for_role(role)
-            if keys.get(rp):
-                if rp not in adapter_cache:
-                    adapter_cache[rp] = build_adapter(
-                        rp, api_key=keys[rp], google_api_mode=settings.google_api_mode
-                    )
-                adapters_by_role[role] = adapter_cache[rp]
+            if rp not in adapter_cache:
+                adapter_cache[rp] = build_adapter(
+                    rp, api_key=keys[rp], google_api_mode=settings.google_api_mode
+                )
+            adapters_by_role[role] = adapter_cache[rp]
 
     dm_client: DailyMedClient | None = None
     pm_client: PubMedClient | None = None
@@ -373,21 +400,39 @@ def main(argv: list[str] | None = None) -> int:
         for arm in results_by_arm
         if (results_root / args.protocol_id / arm / "metrics.json").exists()
     }
-    # Collect served model versions recorded in the step journal
+    # Collect served model versions strictly from run_ids executed in THIS evaluation
+    current_run_ids = sorted(
+        {
+            str(rid)
+            for m in results_by_arm.values()
+            for rid in (m.get("run_ids") or [])
+            if rid
+        }
+    )
     served_models_seen: list[str] = []
-    try:
-        from sqlalchemy import text as sql_text
+    if current_run_ids:
+        try:
+            from sqlalchemy import bindparam  # noqa: PLC0415
+            from sqlalchemy import text as sql_text  # noqa: PLC0415
 
-        with engine.connect() as conn:
-            rows = conn.execute(
-                sql_text(
-                    "SELECT DISTINCT served_model FROM steps "
-                    "WHERE served_model IS NOT NULL AND served_model != ''"
-                )
-            ).fetchall()
-            served_models_seen = sorted({str(r[0]) for r in rows if r[0]})
-    except Exception:
-        served_models_seen = []
+            stmt = sql_text(
+                "SELECT DISTINCT served_model FROM steps "
+                "WHERE run_id IN :rids AND served_model IS NOT NULL AND served_model != ''"
+            ).bindparams(bindparam("rids", expanding=True))
+            with engine.connect() as conn:
+                rows = conn.execute(stmt, {"rids": current_run_ids}).fetchall()
+                served_models_seen = sorted({str(r[0]) for r in rows if r[0]})
+        except Exception:
+            served_models_seen = []
+
+    if not is_fake_run and "fake-deterministic" in served_models_seen:
+        print(
+            "make eval: REFUSING to write manifest — fake-deterministic served_model "
+            "detected in a non-fake evaluation run."
+        )
+        return 1
+
+    manifest_status = "fake_smoke_test" if is_fake_run else "complete"
 
     leak_hunter_path = (ROOT / settings.results_dir) / "leak_hunter.json"
     leak_hunter_summary = None
@@ -409,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
         }
 
     manifest = {
-        "status": "complete",
+        "status": manifest_status,
         "protocol_id": args.protocol_id,
         "split": args.split,
         "config_path": str(loaded_cfg.path),

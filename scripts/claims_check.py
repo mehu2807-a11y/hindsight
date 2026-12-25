@@ -55,10 +55,15 @@ def check_claims(
     mpath = manifest_path or (ROOT / "results" / "manifest.json")
     if not mpath.exists():
         return []
-    manifest = json.loads(mpath.read_text(encoding="utf-8"))
-    if manifest.get("status") == "placeholder":
-        return []
+    raw_manifest = mpath.read_text(encoding="utf-8")
+    manifest = json.loads(raw_manifest)
     errors: list[str] = []
+    if "fake-deterministic" in raw_manifest:
+        errors.append(
+            f"{mpath.name}: forbidden 'fake-deterministic' model found in manifest"
+        )
+    if manifest.get("status") == "placeholder":
+        return errors
     for doc in docs or CLAIM_DOCS:
         if not doc.exists():
             continue

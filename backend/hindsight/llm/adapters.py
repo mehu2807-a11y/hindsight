@@ -426,7 +426,9 @@ class FakeAdapter(BaseAdapter):
                 "input_tokens": 30,
                 "output_tokens": 20,
                 "cost_usd": 0.0,
-                "served_model": self.served_model if self.served_model is not None else model_id,
+                "served_model": (
+                    self.served_model if self.served_model is not None else "fake-deterministic"
+                ),
                 "raw": {},
             }
         return {
@@ -435,7 +437,9 @@ class FakeAdapter(BaseAdapter):
             "input_tokens": 30,
             "output_tokens": 20,
             "cost_usd": 0.0,
-            "served_model": self.served_model if self.served_model is not None else model_id,
+            "served_model": (
+                self.served_model if self.served_model is not None else "fake-deterministic"
+            ),
             "raw": {},
         }
 

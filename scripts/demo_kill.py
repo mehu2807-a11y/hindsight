@@ -90,7 +90,7 @@ def run_demo_kill(
         adapter = FakeAdapter(outputs={"triage": {"signals": [], "fallback_used": False}})
         mg = ModelGateway(adapter=adapter, cache=cache)
 
-        c1 = mg.call("triage DRUGX", model_id="fake", as_of="2019-12-31")
+        c1 = mg.call("triage DRUGX", model_id="fake-deterministic", as_of="2019-12-31")
         assert c1.cache_hit is False
 
         case_json = json.dumps(SAMPLE_CASE_PAYLOAD, sort_keys=True)
@@ -162,7 +162,7 @@ def run_demo_kill(
         resumed_root = compute_merkle_root([receipt_leaf_hash(stable2)])
         assert resumed_root == baseline_root, f"{resumed_root} != {baseline_root}"
 
-        c1_replay = mg.call("triage DRUGX", model_id="fake", as_of="2019-12-31")
+        c1_replay = mg.call("triage DRUGX", model_id="fake-deterministic", as_of="2019-12-31")
         assert st1 == "completed"
         assert st2 == "completed"
         assert c1_replay.cache_hit is True
@@ -297,7 +297,7 @@ def _run_postgres_direct_kill(*, database_url: str = "") -> dict[str, Any]:
             adapter=FakeAdapter(outputs={"triage": {"signals": [], "fallback_used": False}}),
             cache=cache,
         )
-        c1 = mg.call("triage DRUGX", model_id="fake", as_of="2019-12-31")
+        c1 = mg.call("triage DRUGX", model_id="fake-deterministic", as_of="2019-12-31")
         assert c1.cache_hit is False
 
         baseline_root = _baseline_merkle_root(
@@ -354,7 +354,7 @@ def _run_postgres_direct_kill(*, database_url: str = "") -> dict[str, Any]:
         resumed_root = compute_merkle_root([receipt_leaf_hash(stable)])
         assert resumed_root == baseline_root
 
-        c1_replay = mg.call("triage DRUGX", model_id="fake", as_of="2019-12-31")
+        c1_replay = mg.call("triage DRUGX", model_id="fake-deterministic", as_of="2019-12-31")
         assert c1_replay.cache_hit is True
         assert mg.stats.total_calls == 1
         cv_step = next(s for s in journal.list_steps(run_id) if s.step_name == "case_view")

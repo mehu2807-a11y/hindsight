@@ -156,6 +156,7 @@ def run_evaluation(
             )
             replay_records.append(
                 {
+                    "run_id": str(res.get("run_id") or ""),
                     "drug": d_name,
                     "as_of": T,
                     "wall_clock_s": time.time() - t0,
@@ -184,6 +185,9 @@ def run_evaluation(
         k=config.alert_budget_k,
         judge_cutoff_date=resolved_cutoff,
     )
+    metrics_dict["run_ids"] = [
+        str(r.get("run_id") or "") for r in replay_records if r.get("run_id")
+    ]
     arm_dir = pathlib.Path(out_dir) / config.protocol_id / config.arm
     arm_dir.mkdir(parents=True, exist_ok=True)
     (arm_dir / "metrics.json").write_text(json.dumps(metrics_dict, indent=2), encoding="utf-8")
