@@ -8,7 +8,9 @@ and JSONL / directory storage for zero-key replay mode.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
+import threading
 import time
 from typing import Any
 
@@ -25,6 +27,7 @@ class ResponseCache:
         self.dir = pathlib.Path(dir)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.engine = engine
+        self._lock = threading.Lock()
         if self.engine is not None:
             self._init_db()
 
@@ -66,19 +69,23 @@ class ResponseCache:
 
     def set(self, key: str, value: dict[str, Any], model_id: str = "") -> None:
         serialized = json.dumps(value, sort_keys=True)
-        self._path(key).write_text(serialized, encoding="utf-8")
-        if self.engine is not None:
-            with self.engine.begin() as conn:
-                conn.execute(
-                    text(
-                        """
-                        INSERT INTO llm_cache (cache_key, model_id, payload, created_at)
-                        VALUES (:k, :m, :p, :ts)
-                        ON CONFLICT (cache_key) DO UPDATE SET payload = :p
-                        """
-                    ),
-                    {"k": key, "m": model_id, "p": serialized, "ts": time.time()},
-                )
+        target = self._path(key)
+        tmp = target.with_name(f".{key}.{os.getpid()}.{threading.get_ident()}.tmp")
+        with self._lock:
+            tmp.write_text(serialized, encoding="utf-8")
+            os.replace(tmp, target)
+            if self.engine is not None:
+                with self.engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            """
+                            INSERT INTO llm_cache (cache_key, model_id, payload, created_at)
+                            VALUES (:k, :m, :p, :ts)
+                            ON CONFLICT (cache_key) DO UPDATE SET payload = :p
+                            """
+                        ),
+                        {"k": key, "m": model_id, "p": serialized, "ts": time.time()},
+                    )
 
     def export_jsonl(self, path: str | pathlib.Path) -> int:
         out = pathlib.Path(path)

@@ -75,6 +75,15 @@ def _git_commit() -> str:
         return os.environ.get("PROTOCOL_FROZEN_COMMIT", "uncommitted")
 
 
+def _check_parallel_journal_url(journal_url: str, parallel_replays: int) -> str | None:
+    if parallel_replays > 1 and journal_url.strip().lower().startswith("sqlite"):
+        return (
+            f"--parallel-replays {parallel_replays} refused on SQLite journal ({journal_url}); "
+            "use a Postgres --journal-url or --parallel-replays 1."
+        )
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Hindsight evaluation harness")
     parser.add_argument(
@@ -118,7 +127,18 @@ def main(argv: list[str] | None = None) -> int:
         "--max-workers",
         type=int,
         default=1,
-        help="Parallel replay workers per arm (default: 1)",
+        help="Deprecated alias for --parallel-replays (default: 1)",
+    )
+    parser.add_argument(
+        "--parallel-replays",
+        type=int,
+        default=None,
+        help="Parallel replays per arm (default: 1; requires Postgres journal when > 1)",
+    )
+    parser.add_argument(
+        "--journal-url",
+        default="",
+        help="SQLAlchemy URL for evaluation journal (Postgres required for --parallel-replays > 1)",
     )
     parser.add_argument(
         "--max-rpm",
@@ -127,6 +147,19 @@ def main(argv: list[str] | None = None) -> int:
         help="Shared LLM rate limit in requests/min across workers (0 = unlimited)",
     )
     args = parser.parse_args(argv)
+    parallel_n = int(
+        args.parallel_replays if args.parallel_replays is not None else args.max_workers
+    )
+    args.parallel_replays = max(1, parallel_n)
+    args.max_workers = args.parallel_replays
+    journal_url = (
+        args.journal_url.strip()
+        or f"sqlite:///{((ROOT / settings.data_dir) / 'eval_journal.db').as_posix()}"
+    )
+    j_err = _check_parallel_journal_url(journal_url, args.parallel_replays)
+    if j_err is not None:
+        print(f"make eval: {j_err}")
+        return 1
 
     loaded_cfg = load_final_config(args.config)
     cfg_data = loaded_cfg.data
@@ -312,6 +345,10 @@ def main(argv: list[str] | None = None) -> int:
             max_concurrency=settings.concurrency_ncbi,
         )
 
+    limiters_by_provider: dict[str, SharedRateLimiter] = {}
+    if args.max_rpm > 0:
+        for prov_name in ("google", "anthropic", "openai"):
+            limiters_by_provider[prov_name] = SharedRateLimiter(max_rpm=args.max_rpm)
     shared_limiter = SharedRateLimiter(max_rpm=args.max_rpm) if args.max_rpm > 0 else None
     mg = ModelGateway(
         adapter=adapter,
@@ -319,9 +356,10 @@ def main(argv: list[str] | None = None) -> int:
         budget_tokens=settings.budget_tokens,
         budget_cost_usd=settings.budget_cost_usd,
         rate_limiter=shared_limiter,
+        rate_limiters_by_provider=limiters_by_provider,
     )
     gw = TimeLockGateway(str(data_dir / "eval_gateway.db"))
-    engine = create_engine(f"sqlite:///{(data_dir / 'eval_journal.db').as_posix()}")
+    engine = create_engine(journal_url)
     journal = StepJournal(engine)
     wf = Workflow(
         gateway=gw,
@@ -357,6 +395,7 @@ def main(argv: list[str] | None = None) -> int:
             budget_tokens=int(arm_overrides["budget_tokens"]),
             budget_cost_usd=float(arm_overrides["budget_cost_usd"]),
             rate_limiter=shared_limiter,
+            rate_limiters_by_provider=limiters_by_provider,
         )
         wf = Workflow(
             gateway=gw,

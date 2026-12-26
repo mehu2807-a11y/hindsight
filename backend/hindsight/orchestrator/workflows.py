@@ -1947,6 +1947,11 @@ class Workflow:
             for idx in range(len(replay_errors), model_errors_count):
                 replay_errors.append(f"model_stats.error:{idx + 1}")
         final_status = "partial_result" if partial_reason else "completed"
+        j_steps = self.journal.list_steps(rid)
+        j_tokens = sum(int(s.tokens or 0) for s in j_steps)
+        j_cost = sum(float(s.cost or 0.0) for s in j_steps)
+        j_cache_hits = sum(1 for s in j_steps if s.cache_hit)
+        j_calls = sum(1 for s in j_steps if (s.model_id or s.served_model) and not s.cache_hit)
         result_summary = {
             "run_id": rid,
             "status": final_status,
@@ -1977,13 +1982,11 @@ class Workflow:
             "verifier_rejections": verifier.rejection_counter,
             "time_lock_receipt": time_lock_receipt(self.gateway, rid),
             "model_stats": {
-                "total_calls": self.model_gateway.stats.total_calls - stats_start[0],
-                "total_tokens": self.model_gateway.stats.total_tokens - stats_start[1],
-                "total_cost_usd": max(
-                    0.0, self.model_gateway.stats.total_cost_usd - stats_start[2]
-                ),
-                "cache_hits": self.model_gateway.stats.cache_hits - stats_start[3],
-                "errors": self.model_gateway.stats.errors - stats_start[4],
+                "total_calls": j_calls,
+                "total_tokens": j_tokens,
+                "total_cost_usd": round(j_cost, 6),
+                "cache_hits": j_cache_hits,
+                "errors": model_errors_count,
             },
         }
         self.journal.finish_run(rid, final_status, result_summary)

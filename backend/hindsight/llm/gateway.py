@@ -52,7 +52,7 @@ class GatewayStats:
 
 
 class SharedRateLimiter:
-    """Thread-safe pacing limiter (requests per minute) shared across parallel replays."""
+    """Thread-safe pacing limiter (RPM) per provider, honoring shared Retry-After windows."""
 
     def __init__(self, max_rpm: float = 60.0) -> None:
         self.max_rpm = float(max_rpm)
@@ -60,14 +60,24 @@ class SharedRateLimiter:
         self._lock = threading.Lock()
         self._next_allowed = 0.0
 
+    def record_retry_after(self, seconds: float) -> None:
+        """Push back the shared provider gate when any worker receives HTTP 429 Retry-After."""
+        if seconds <= 0.0:
+            return
+        with self._lock:
+            target = time.monotonic() + float(seconds)
+            if target > self._next_allowed:
+                self._next_allowed = target
+
     def acquire(self) -> float:
         """Reserve the next request slot and sleep outside the lock if needed. Returns wait_s."""
-        if self._min_interval_s <= 0.0:
-            return 0.0
         with self._lock:
             now = time.monotonic()
             scheduled = max(now, self._next_allowed)
-            self._next_allowed = scheduled + self._min_interval_s
+            if self._min_interval_s > 0.0:
+                self._next_allowed = scheduled + self._min_interval_s
+            else:
+                self._next_allowed = scheduled
             wait_s = scheduled - now
         if wait_s > 0.0:
             time.sleep(wait_s)
@@ -85,6 +95,7 @@ class ModelGateway:
         circuit_cooldown_s: float = 30.0,
         enforce_model_match: bool = True,
         rate_limiter: SharedRateLimiter | None = None,
+        rate_limiters_by_provider: dict[str, SharedRateLimiter] | None = None,
     ):
         self.adapter = adapter
         self.cache = cache
@@ -94,6 +105,7 @@ class ModelGateway:
         self.circuit_cooldown_s = circuit_cooldown_s
         self.enforce_model_match = enforce_model_match
         self.rate_limiter = rate_limiter
+        self.rate_limiters_by_provider = dict(rate_limiters_by_provider or {})
         self.stats = GatewayStats()
         self.circuit = CIRCUIT_CLOSED
         self.circuit_failures = 0
@@ -202,8 +214,10 @@ class ModelGateway:
                     self.history.append(mc)
                     return mc
 
-        if self.rate_limiter is not None:
-            self.rate_limiter.acquire()
+        prov = str(getattr(active_adapter, "provider", "") or "").lower()
+        active_limiter = self.rate_limiters_by_provider.get(prov) or self.rate_limiter
+        if active_limiter is not None:
+            active_limiter.acquire()
         start = time.time()
         try:
             output = active_adapter.complete(
@@ -212,6 +226,12 @@ class ModelGateway:
         except ModelMismatchError:
             raise
         except Exception as exc:  # noqa: BLE001
+            if active_limiter is not None and hasattr(exc, "response"):
+                from hindsight.llm.adapters import parse_retry_after_seconds  # noqa: PLC0415
+
+                ra_s = parse_retry_after_seconds(getattr(exc.response, "headers", None))
+                if ra_s is not None and ra_s > 0.0:
+                    active_limiter.record_retry_after(ra_s)
             latency = time.time() - start
             with self._lock:
                 self.stats.errors += 1
