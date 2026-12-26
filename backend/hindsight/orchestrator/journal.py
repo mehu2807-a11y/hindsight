@@ -62,6 +62,11 @@ class StepJournal:
                         budget_cost_usd REAL,
                         as_of TEXT,
                         arm TEXT DEFAULT 'B3',
+                        lag_days INTEGER,
+                        config_sha256 TEXT DEFAULT '',
+                        role_models TEXT DEFAULT '{{}}',
+                        mode TEXT DEFAULT '',
+                        idempotency_key TEXT,
                         result TEXT
                     )
                     """
@@ -137,6 +142,29 @@ class StepJournal:
                 conn.execute(text("ALTER TABLE steps ADD COLUMN step_version TEXT DEFAULT '1'"))
             if "input_json" not in cols:
                 conn.execute(text("ALTER TABLE steps ADD COLUMN input_json TEXT DEFAULT '{}'"))
+            run_cols = (
+                [r[1] for r in conn.execute(text("PRAGMA table_info(runs)")).fetchall()]
+                if not self._is_postgres
+                else [
+                    r[0]
+                    for r in conn.execute(
+                        text(
+                            "SELECT column_name FROM information_schema.columns "
+                            "WHERE table_name = 'runs'"
+                        )
+                    ).fetchall()
+                ]
+            )
+            if "lag_days" not in run_cols:
+                conn.execute(text("ALTER TABLE runs ADD COLUMN lag_days INTEGER"))
+            if "config_sha256" not in run_cols:
+                conn.execute(text("ALTER TABLE runs ADD COLUMN config_sha256 TEXT DEFAULT ''"))
+            if "role_models" not in run_cols:
+                conn.execute(text("ALTER TABLE runs ADD COLUMN role_models TEXT DEFAULT '{}'"))
+            if "mode" not in run_cols:
+                conn.execute(text("ALTER TABLE runs ADD COLUMN mode TEXT DEFAULT ''"))
+            if "idempotency_key" not in run_cols:
+                conn.execute(text("ALTER TABLE runs ADD COLUMN idempotency_key TEXT"))
 
     def create_run(
         self,
@@ -145,6 +173,12 @@ class StepJournal:
         budget_tokens: int,
         budget_cost_usd: float,
         arm: str = "B3",
+        *,
+        lag_days: int | None = None,
+        config_sha256: str = "",
+        role_models: dict[str, Any] | None = None,
+        mode: str = "",
+        idempotency_key: str | None = None,
     ) -> None:
         now = time.time()
         with self.engine.begin() as conn:
@@ -152,8 +186,10 @@ class StepJournal:
                 text(
                     "INSERT INTO runs "
                     "(id, status, created_at, updated_at, budget_tokens, "
-                    "budget_cost_usd, as_of, arm) "
-                    "VALUES (:id, 'running', :now, :now, :bt, :bc, :asof, :arm) "
+                    "budget_cost_usd, as_of, arm, lag_days, config_sha256, "
+                    "role_models, mode, idempotency_key) "
+                    "VALUES (:id, 'running', :now, :now, :bt, :bc, :asof, :arm, "
+                    ":lag, :csha, :rm, :mode, :ikey) "
                     "ON CONFLICT (id) DO NOTHING"
                 ),
                 {
@@ -163,6 +199,11 @@ class StepJournal:
                     "bc": budget_cost_usd,
                     "asof": as_of,
                     "arm": arm,
+                    "lag": lag_days,
+                    "csha": config_sha256,
+                    "rm": json.dumps(role_models or {}, sort_keys=True),
+                    "mode": mode,
+                    "ikey": idempotency_key,
                 },
             )
 
@@ -182,7 +223,8 @@ class StepJournal:
             row = conn.execute(
                 text(
                     "SELECT id, status, created_at, updated_at, budget_tokens, "
-                    "budget_cost_usd, as_of, arm, result FROM runs WHERE id = :id"
+                    "budget_cost_usd, as_of, arm, result, lag_days, config_sha256, "
+                    "role_models, mode, idempotency_key FROM runs WHERE id = :id"
                 ),
                 {"id": run_id},
             ).fetchone()
@@ -198,7 +240,22 @@ class StepJournal:
             "as_of": row[6],
             "arm": row[7],
             "result": json.loads(row[8]) if row[8] else {},
+            "lag_days": int(row[9]) if row[9] is not None else None,
+            "config_sha256": str(row[10] or ""),
+            "role_models": json.loads(row[11]) if row[11] else {},
+            "mode": str(row[12] or ""),
+            "idempotency_key": str(row[13]) if row[13] is not None else None,
         }
+
+    def get_run_by_idempotency_key(self, idempotency_key: str) -> dict[str, Any] | None:
+        if not idempotency_key:
+            return None
+        with self.engine.begin() as conn:
+            row = conn.execute(
+                text("SELECT id FROM runs WHERE idempotency_key = :ikey LIMIT 1"),
+                {"ikey": idempotency_key},
+            ).fetchone()
+        return self.get_run(str(row[0])) if row else None
 
     def enqueue_step(
         self,

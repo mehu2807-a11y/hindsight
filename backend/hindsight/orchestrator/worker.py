@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import create_engine
 
 from hindsight.gateway.time_lock import TimeLockGateway
-from hindsight.llm.adapters import FakeAdapter
+from hindsight.llm.adapters import FakeAdapter, build_adapter
 from hindsight.llm.gateway import ModelGateway
 from hindsight.orchestrator.journal import StepJournal, StepRecord, tracer
 from hindsight.pipeline.context import StepContext
@@ -162,6 +162,55 @@ def _step_base_name(step_name: str) -> str:
     return step_name.split(":", 1)[0].strip()
 
 
+def _provider_api_key(provider: str) -> str:
+    p = provider.strip().lower()
+    if p == "anthropic":
+        return settings.anthropic_api_key
+    if p == "openai":
+        return settings.openai_api_key
+    if p in ("google", "gemini", "vertex"):
+        return settings.google_api_key
+    return ""
+
+
+def _build_worker_model_gateway(
+    run_info: dict[str, Any],
+    *,
+    replay_mode: bool,
+) -> ModelGateway:
+    """Rebuild real provider adapter from persisted run metadata; never silently fake."""
+    run_mode = str(run_info.get("mode") or "").strip().lower()
+    if run_mode == "fake":
+        return ModelGateway(adapter=FakeAdapter())
+
+    role_models = run_info.get("role_models") or {}
+    if run_mode == "live" or role_models:
+        if not isinstance(role_models, dict) or not role_models:
+            raise RuntimeError("missing_run_config:role_models required for live worker recovery")
+        primary = (
+            role_models.get("judge")
+            or next(iter(role_models.values()), None)
+        )
+        if not isinstance(primary, dict) or not primary.get("provider"):
+            raise RuntimeError("missing_run_config:primary_provider_missing")
+        provider = str(primary["provider"]).strip().lower()
+        api_key = _provider_api_key(provider)
+        if not api_key:
+            raise RuntimeError(f"missing_api_key:{provider}")
+        adapter = build_adapter(
+            provider, api_key=api_key, google_api_mode=settings.google_api_mode
+        )
+        return ModelGateway(
+            adapter=adapter,
+            budget_tokens=int(run_info.get("budget_tokens") or settings.budget_tokens),
+            budget_cost_usd=float(run_info.get("budget_cost_usd") or settings.budget_cost_usd),
+        )
+
+    if replay_mode:
+        return ModelGateway(adapter=FakeAdapter())
+    raise RuntimeError("missing_run_config:mode_and_role_models_required")
+
+
 def execute_journal_step(
     journal: StepJournal,
     step: StepRecord,
@@ -184,16 +233,38 @@ def execute_journal_step(
         )
         return False
 
-    run_info = journal.get_run(step.run_id) or {}
-    as_of = str(run_info.get("as_of") or "2019-12-31")
-    arm = str(run_info.get("arm") or "B3")
+    run_info = journal.get_run(step.run_id)
+    if run_info is None:
+        journal.fail_step(step.id, f"missing_run_details: run_id={step.run_id!r} not found")
+        return False
+    as_of = str(run_info.get("as_of") or "").strip()
+    arm = str(run_info.get("arm") or "").strip()
+    if not as_of or not arm:
+        journal.fail_step(
+            step.id,
+            f"missing_run_details: as_of={as_of!r} arm={arm!r}",
+        )
+        return False
+    try:
+        mg = _build_worker_model_gateway(run_info, replay_mode=replay_mode)
+    except RuntimeError as exc:
+        journal.fail_step(step.id, str(exc))
+        logger.warning(
+            "worker_adapter_build_failed",
+            step_id=step.id,
+            run_id=step.run_id,
+            error=str(exc),
+        )
+        return False
+
     gw = TimeLockGateway(gateway_db)
-    mg = ModelGateway(adapter=FakeAdapter()) if replay_mode else ModelGateway(adapter=FakeAdapter())
     verifier = Verifier(gw)
+    lag_days_val = run_info.get("lag_days")
     ctx = StepContext(
         run_id=step.run_id,
         as_of=as_of,
         arm=arm,
+        lag_days=int(lag_days_val) if lag_days_val is not None else 0,
         gateway=gw,
         model_gateway=mg,
         verifier=verifier,

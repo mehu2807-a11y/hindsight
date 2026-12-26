@@ -24,7 +24,7 @@ def test_second_process_executes_abandoned_step_for_real(tmp_path: pathlib.Path)
     db_url = f"sqlite:///{(tmp_path / 'w.db').as_posix()}"
     engine = create_engine(db_url)
     journal = StepJournal(engine)
-    journal.create_run("r_resume", "2019-06-30", 10000, 1.0)
+    journal.create_run("r_resume", "2019-06-30", 10000, 1.0, lag_days=30, mode="fake")
 
     inp = {
         "as_of": "2019-06-30",

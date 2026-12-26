@@ -89,6 +89,7 @@ class ReplayConfig:
     # Dual-model Judge abstention (B3F_ABSTAIN)
     enable_dual_judge: bool = False
     judge_secondary_model_id: str = ""
+    config_sha256: str = ""
 
 
 ALL_FALSIFICATION_TESTS: tuple[str, ...] = (
@@ -234,12 +235,35 @@ class Workflow:
             wall_clock_seconds=config.budget_wall_clock_seconds,
         )
         budget.start()
+        is_fake_adapter = isinstance(self.model_gateway.adapter, FakeAdapter)
+        role_models_meta = {
+            r: {
+                "provider": "fake" if is_fake_adapter else settings.model_for_role(r)[0],
+                "model_id": (
+                    "fake-deterministic" if is_fake_adapter else settings.model_for_role(r)[1]
+                ),
+            }
+            for r in (
+                "triage",
+                "label",
+                "literature",
+                "skeptic",
+                "mechanism",
+                "advocate",
+                "judge",
+                "writer",
+            )
+        }
         self.journal.create_run(
             run_id=rid,
             as_of=as_of,
             budget_tokens=config.budget_tokens,
             budget_cost_usd=config.budget_cost_usd,
             arm=arm,
+            lag_days=config.lag_days,
+            config_sha256=config.config_sha256,
+            role_models=role_models_meta,
+            mode="fake" if is_fake_adapter else "live",
         )
         worker = Worker(self.journal, rid, lease_seconds=config.lease_seconds)
 
