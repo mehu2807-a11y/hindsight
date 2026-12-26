@@ -45,6 +45,7 @@ from hindsight.pipeline.context import StepContext
 from hindsight.pipeline.registry import get_step
 from hindsight.pipeline.steps import register_all_steps
 from hindsight.profiler import features as profiler_features
+from hindsight.provenance.merkle import compute_merkle_root
 from hindsight.settings import settings
 from hindsight.stats.batch import compute_cohort_signals_with_context
 from hindsight.stats.filters import build_drug_top_indications, classify_stage_a_candidate
@@ -125,6 +126,7 @@ def _step_meta(agent: Any) -> dict[str, Any]:
         "tokens": lc.tokens,
         "cost_usd": lc.cost_usd,
         "cache_hit": lc.cache_hit,
+        "model_ms": int(round(float(getattr(lc, "latency_s", 0.0) or 0.0) * 1000.0)),
     }
 
 
@@ -2004,6 +2006,10 @@ class Workflow:
         j_cost = sum(float(s.cost or 0.0) for s in j_steps)
         j_cache_hits = sum(1 for s in j_steps if s.cache_hit)
         j_calls = sum(1 for s in j_steps if (s.model_id or s.served_model) and not s.cache_hit)
+        receipt_hashes = [
+            s.receipt_hash for s in j_steps if s.status == "completed" and s.receipt_hash
+        ]
+        merkle_root = compute_merkle_root(receipt_hashes)
         result_summary = {
             "run_id": rid,
             "status": final_status,
@@ -2012,6 +2018,8 @@ class Workflow:
             "as_of": as_of,
             "arm": arm,
             "dossier_count": len(dossiers),
+            "receipt_count": len(receipt_hashes),
+            "merkle_root": merkle_root,
             "already_labeled_count": already_labeled_count,
             "skeptic_failed_count": skeptic_failed_count,
             "advocate_failed_count": advocate_failed_count,

@@ -42,7 +42,7 @@ flowchart LR
 | `hindsight/tests_stat/falsification/*.py` | 7 individual falsification test modules (`indication_matched_prr`, `exclude_cosuspect`, `reporter_stratified`, `dechallenge_rechallenge`, `time_to_onset`, `duplicate_robust`, `stimulated_reporting`). |
 | `hindsight/pipeline/{registry,context,dag,runner,case_file}.py` | `@step(name, version)` registry, typed `StepContext`, YAML DAG loader with cycle checks, `<100`-line `replay_dag(view=...)`, and shared `CaseFile`. |
 | `hindsight/pipeline/steps/*.py` | 15 typed, registered steps (`case_view`, `miner`, `stage_a_filter`, `triage`, `rank`, `label`, `literature`, `mechanism`, `lessons`, `skeptic`, `falsify`, `advocate`, `judge`, `verify`, `write`). |
-| `hindsight/provenance/{receipts,merkle}.py` | Content-addressed step keys (no `run_id`), signed receipts with `model_served` mismatch enforcement, and domain-separated SHA-256 Merkle proofs. |
+| `hindsight/provenance/{receipts,merkle}.py` | Signed per-step receipts with `model_served` mismatch enforcement and domain-separated SHA-256 Merkle proofs; `step_content_key` excludes `run_id` for cross-run cache keys while production `StepJournal` keys include `run_id`. |
 | `hindsight/ledger/sealed.py` | Sealed `predictions.json` + `.sha256` + `merkle_root`, verified offline via `scripts/verify_bundle.py --ledger-merkle-root`. |
 | `hindsight/eval/ground_truth.py` | Isolated `GroundTruthReader` (no inheritance from `TimeLockGateway` or `AsOfView`, blocked outside `open_for_eval()`). |
 | `hindsight/eval/reveal.py` | Single reveal guard allowing ground-truth reveal **only** for sealed runs with `T + 24 months <= data_end_date`. |
@@ -70,8 +70,8 @@ Live DAG JSON endpoint: `GET /architecture/pipelines`.
 
 ## Step Journal & Real Worker Recovery
 
-- `steps` table stores `(run_id, step_name, step_version, input_hash, input_json, status, attempt, lease_expiry, output, error, model_id, served_model, tokens, cost, timing_ms, cache_hit, verifier_passed, verifier_failures)`.
-- Content-addressed key: `sha256(step_name, step_version, canonical_json(input), config_sha256, prompt_sha256, model_requested)` — no `run_id`, enabling cross-run cache hits.
+- `steps` table stores `(run_id, step_name, step_version, input_hash, input_json, status, attempt, lease_expiry, output, error, model_id, served_model, tokens, cost, timing_ms, queue_ms, model_ms, tool_ms, receipt_hash, cache_hit, verifier_passed, verifier_failures)`.
+- **Production step keys DO include `run_id`** (`input_hash(run_id, ...)` in `Workflow.replay`), isolating each run's journal rows and replay audit trail. Separate LLM response cache keys (`ModelGateway._cache_key`) and experimental `provenance/receipts.py:step_content_key` exclude `run_id` so identical prompts share cache hits across runs.
 - Postgres uses `SELECT ... FOR UPDATE SKIP LOCKED`.
 - `scripts/demo_kill.py` supports:
   - `--backend postgres-direct`: **verified live on PostgreSQL 15.20** (`127.0.0.1:5432`, 2 concurrent real OS worker processes using `SELECT ... FOR UPDATE SKIP LOCKED`, killing the holder mid-step, reclaiming at `attempt=2`, executing real `case_view`, `baseline_merkle_root == resumed_merkle_root == e44350289315403ddbc8ee1290f046ea42e220990a75b54d322fc6c31f3f6dac`, `upstream_llm_calls: 1`, `cache_hits: 1`).

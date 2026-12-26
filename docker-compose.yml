@@ -4,9 +4,7 @@ services:
     environment:
       POSTGRES_DB: hindsight
       POSTGRES_USER: hindsight
-      POSTGRES_PASSWORD: hindsight
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hindsight -d hindsight"]
       interval: 5s
@@ -26,7 +24,7 @@ services:
       - path: .env
         required: false
     environment:
-      - DATABASE_URL=postgresql+psycopg://hindsight:hindsight@postgres:5432/hindsight
+      - DATABASE_URL=postgresql+psycopg://hindsight:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}@postgres:5432/hindsight
       - REPLAY_MODE=${REPLAY_MODE:-true}
       - DATA_DIR=/app/data
       - RESULTS_DIR=/app/results
@@ -55,7 +53,7 @@ services:
       - path: .env
         required: false
     environment:
-      - DATABASE_URL=postgresql+psycopg://hindsight:hindsight@postgres:5432/hindsight
+      - DATABASE_URL=postgresql+psycopg://hindsight:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}@postgres:5432/hindsight
       - REPLAY_MODE=${REPLAY_MODE:-true}
       - DATA_DIR=/app/data
       - RESULTS_DIR=/app/results

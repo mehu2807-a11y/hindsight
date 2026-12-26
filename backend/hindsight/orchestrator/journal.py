@@ -35,6 +35,10 @@ class StepRecord:
     served_model: str = ""
     step_version: str = "1"
     input_json: str = "{}"
+    queue_ms: int = 0
+    model_ms: int = 0
+    tool_ms: int = 0
+    receipt_hash: str = ""
 
 
 class StepJournal:
@@ -92,6 +96,10 @@ class StepJournal:
                         tokens INTEGER DEFAULT 0,
                         cost REAL DEFAULT 0,
                         timing_ms INTEGER DEFAULT 0,
+                        queue_ms INTEGER DEFAULT 0,
+                        model_ms INTEGER DEFAULT 0,
+                        tool_ms INTEGER DEFAULT 0,
+                        receipt_hash TEXT DEFAULT '',
                         cache_hit INTEGER DEFAULT 0,
                         verifier_passed INTEGER DEFAULT 1,
                         verifier_failures TEXT DEFAULT '[]',
@@ -142,6 +150,14 @@ class StepJournal:
                 conn.execute(text("ALTER TABLE steps ADD COLUMN step_version TEXT DEFAULT '1'"))
             if "input_json" not in cols:
                 conn.execute(text("ALTER TABLE steps ADD COLUMN input_json TEXT DEFAULT '{}'"))
+            if "queue_ms" not in cols:
+                conn.execute(text("ALTER TABLE steps ADD COLUMN queue_ms INTEGER DEFAULT 0"))
+            if "model_ms" not in cols:
+                conn.execute(text("ALTER TABLE steps ADD COLUMN model_ms INTEGER DEFAULT 0"))
+            if "tool_ms" not in cols:
+                conn.execute(text("ALTER TABLE steps ADD COLUMN tool_ms INTEGER DEFAULT 0"))
+            if "receipt_hash" not in cols:
+                conn.execute(text("ALTER TABLE steps ADD COLUMN receipt_hash TEXT DEFAULT ''"))
             run_cols = (
                 [r[1] for r in conn.execute(text("PRAGMA table_info(runs)")).fetchall()]
                 if not self._is_postgres
@@ -474,6 +490,10 @@ class StepJournal:
         cache_hit: bool = False,
         verifier_passed: bool = True,
         verifier_failures: list[str] | None = None,
+        queue_ms: int = 0,
+        model_ms: int = 0,
+        tool_ms: int = 0,
+        receipt_hash: str = "",
     ) -> None:
         now = time.time()
         with self.engine.begin() as conn:
@@ -482,6 +502,7 @@ class StepJournal:
                     """
                     UPDATE steps
                     SET status='completed', output=:out, error=NULL, cost=:c, timing_ms=:t,
+                        queue_ms=:qms, model_ms=:mms, tool_ms=:tms, receipt_hash=:rh,
                         model_id=:mid, served_model=:smid, tokens=:tok, cache_hit=:ch,
                         verifier_passed=:vp, verifier_failures=:vf, updated_at=:now
                     WHERE id=:id
@@ -491,6 +512,10 @@ class StepJournal:
                     "out": output,
                     "c": cost,
                     "t": timing_ms,
+                    "qms": queue_ms,
+                    "mms": model_ms,
+                    "tms": tool_ms,
+                    "rh": receipt_hash,
                     "mid": model_id,
                     "smid": served_model,
                     "tok": tokens,
@@ -541,7 +566,7 @@ class StepJournal:
                     SELECT id, run_id, step_name, input_hash, status, attempt, lease_expiry,
                            output, error, model_id, tokens, cost, timing_ms, cache_hit,
                            verifier_passed, verifier_failures, served_model,
-                           step_version, input_json
+                           step_version, input_json, queue_ms, model_ms, tool_ms, receipt_hash
                     FROM steps WHERE run_id = :run ORDER BY id ASC
                     """
                 ),
@@ -672,6 +697,10 @@ class StepJournal:
             served_model=str(row[16] or "") if len(row) > 16 else "",
             step_version=str(row[17] or "1") if len(row) > 17 else "1",
             input_json=str(row[18] or "{}") if len(row) > 18 else "{}",
+            queue_ms=int(row[19] or 0) if len(row) > 19 else 0,
+            model_ms=int(row[20] or 0) if len(row) > 20 else 0,
+            tool_ms=int(row[21] or 0) if len(row) > 21 else 0,
+            receipt_hash=str(row[22] or "") if len(row) > 22 else "",
         )
 
 

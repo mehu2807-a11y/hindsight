@@ -20,6 +20,7 @@ from hindsight.orchestrator.journal import StepJournal, StepRecord, tracer
 from hindsight.pipeline.context import StepContext
 from hindsight.pipeline.registry import get_step
 from hindsight.pipeline.steps import register_all_steps
+from hindsight.provenance.receipts import build_receipt
 from hindsight.settings import settings
 from hindsight.verifier.check import Verifier
 
@@ -40,6 +41,8 @@ class StepResult:
     verifier_failures: list[str] = field(default_factory=list)
     failed: bool = False
     error: str = ""
+    model_ms: int = 0
+    tool_ms: int = 0
 
 
 def _serialize_output(payload_obj: Any) -> str:
@@ -125,6 +128,8 @@ class Worker:
                     cache_hit = output.cache_hit
                     verifier_passed = output.verifier_passed
                     verifier_failures = output.verifier_failures
+                    model_ms = int(output.model_ms or 0)
+                    tool_ms = int(output.tool_ms or max(0, elapsed_ms - model_ms))
                 else:
                     payload_obj = output
                     model_id = ""
@@ -134,13 +139,33 @@ class Worker:
                     cache_hit = False
                     verifier_passed = True
                     verifier_failures = []
+                    model_ms = 0
+                    tool_ms = elapsed_ms
 
                 serialized = _serialize_output(payload_obj)
+                run_meta = self.journal.get_run(self.run_id) or {}
+                receipt = build_receipt(
+                    step_name=step_name,
+                    step_version="1",
+                    step_key=f"{self.run_id}:{step_name}:{step_id}",
+                    as_of=str(run_meta.get("as_of") or ""),
+                    config_sha256=str(run_meta.get("config_sha256") or ""),
+                    model_requested=model_id,
+                    model_served=served_model,
+                    tokens=tokens,
+                    cost_usd=cost,
+                    cache_hit=cache_hit,
+                    enforce_model_match=False,
+                )
                 self.journal.complete_step(
                     step_id=step_id,
                     output=serialized,
                     cost=cost,
                     timing_ms=elapsed_ms,
+                    queue_ms=0,
+                    model_ms=model_ms,
+                    tool_ms=tool_ms,
+                    receipt_hash=receipt.receipt_hash,
                     model_id=model_id,
                     served_model=served_model,
                     tokens=tokens,
