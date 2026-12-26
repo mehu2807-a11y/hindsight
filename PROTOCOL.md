@@ -14,7 +14,7 @@ FDA Drug Safety-related Labeling Changes (SrLC) database, covering January 2016 
 
 ## Replay dates
 
-Quarter ends from approval + 1 year through 2019-12-31 (configurable). Data in force at `T`: FAERS case versions with FDA receipt date `<= T` (default lag 0 days; 90-day sensitivity check).
+Quarter ends from approval + 1 year through 2019-12-31 (configurable). Data in force at `T`: FAERS case versions with FDA receipt date `<= T - lag` (default lag 90 days to reflect FAERS quarterly public release delay; 0-day sensitivity check).
 
 ## Arms
 

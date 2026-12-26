@@ -7,7 +7,7 @@
 ## 1. Frozen Configuration Reference
 
 - **File:** [configs/final.yaml](configs/final.yaml) (`protocol_default_untuned`)
-- **Lag / Stage A defaults:** `lag_days: 90` (FAERS public quarterly release delay), `candidate_rule: union`, `a_min: 3`, `enable_filters: true` (`indication_overlap_max: 0.35`, product-issue/recall/medication-error filter, disease-progression/inefficacy filter).
+- **Lag / Stage A defaults:** `lag_days: 90` (FAERS public quarterly release delay; `PROTOCOL.md` updated 2026-12-26 from default `0` days to `90` days with `0`-day sensitivity check to match `configs/final.yaml`), `candidate_rule: union`, `a_min: 3`, `enable_filters: true` (`indication_overlap_max: 0.35`, product-issue/recall/medication-error filter, disease-progression/inefficacy filter).
 - **Model roles:** Google Gemini `gemini-3.1-flash-lite` (`triage`, `label`, `literature`, `skeptic`, `mechanism`, `advocate`, `judge` primary, `writer`, documented cutoff `2025-01-31` — confirm directly against Google's official model card before freezing), `gemini-3.5-flash-lite` (`judge_secondary` abstention, documented cutoff `2026-03-31`), and `gemini-4-hydrogen` retained as `judge_comparison` (documented cutoff `2026-03-31`). Live pilot on `2026-12-25` showed `gemini-4-hydrogen` hit the Free Tier `20 requests/day` limit (`HTTP 429`), whereas `gemini-3.1-flash-lite` returned `HTTP 200` (`0.59s`, exact `modelVersion='gemini-3.1-flash-lite'`) and raises raw post-cutoff SrLC candidate rows from `29` to `67`. `gemini-2.5-flash` remains removed because Google silently routed it to `gemini-3.5-flash-lite`.
 - **SHA-256:** `9c39484fe511752712e7236b8ab156bcd0c2f0f586d2bfb887f7a6700bd5dd3e`
 
