@@ -21,6 +21,7 @@ from sqlalchemy import create_engine  # noqa: E402
 from hindsight.agents.sanitizer import sanitize_untrusted_text  # noqa: E402
 from hindsight.core.config import (  # noqa: E402
     calibrator_sha256_if_present,
+    check_settings_match_final_config,
     load_final_config,
     verify_config_hash,
 )
@@ -254,6 +255,14 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"make eval: --allow-fake enabled; writing fake_smoke_test to {results_root}"
         )
+    elif needs_model:
+        model_mismatches = check_settings_match_final_config(cfg_data, settings)
+        if model_mismatches:
+            print(
+                "make eval: REFUSING run — settings and configs/final.yaml disagree on models: "
+                + "; ".join(model_mismatches)
+            )
+            return 1
 
     # Pre-slice FAERS DuckDB bundles once per unique replay date T
     faers_bundles_by_date: dict[str, dict[str, Any]] | None = None

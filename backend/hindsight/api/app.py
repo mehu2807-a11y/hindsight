@@ -22,10 +22,6 @@ from hindsight.eval.reveal import (
     get_review_disagreements,
     reveal_label_changes_checked,
 )
-from hindsight.llm.adapters import BaseAdapter, FakeAdapter, build_adapter
-from hindsight.llm.cache import ResponseCache
-from hindsight.llm.gateway import ModelGateway
-from hindsight.orchestrator.workflows import ReplayConfig, Workflow
 from hindsight.pipeline.dag import list_pipeline_dags
 from hindsight.settings import settings
 
@@ -91,9 +87,11 @@ def _strip_synthetic(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 class RunCreateRequest(BaseModel):
     drug_set: list[str] = Field(..., min_length=1)
     T: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    alert_budget_k: int = Field(default=10, ge=1, le=50)
-    lag_days: int = Field(default=0, ge=0, le=365)
+    alert_budget_k: int | None = Field(default=None, ge=1, le=50)
+    lag_days: int | None = Field(default=None, ge=0, le=365)
     arm: str = Field(default="B3")
+    mode: str = Field(default="live", pattern="^(live|fake)$")
+    idempotency_key: str | None = None
 
 
 class ReviewDecisionRequest(BaseModel):
@@ -366,11 +364,13 @@ def architecture_pipelines(request: Request) -> dict[str, Any]:
     return {"count": len(dags), "pipelines": dags}
 
 
-@app.post("/runs")
+@app.post("/runs", status_code=202)
 def create_run(
     body: RunCreateRequest,
     request: Request,
+    response: Response,
     x_admin_token: str | None = Header(None),
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
 ) -> dict[str, Any]:
     _enforce_rate_limit(request, _run_limiter)
     _check_admin(x_admin_token)
@@ -379,16 +379,40 @@ def create_run(
             status_code=400, detail="Synthetic drugs are not permitted in production runs"
         )
 
-    journal = get_journal()
-    gw = get_gateway()
-    cache = ResponseCache(dir=resolve_path(settings.cache_dir))
-    adapter: BaseAdapter
-    adapters_by_role: dict[str, BaseAdapter] = {}
-    if settings.replay_mode or not (
-        settings.anthropic_api_key or settings.openai_api_key or settings.google_api_key
-    ):
-        adapter = FakeAdapter()
-    else:
+    from hindsight.core.config import check_settings_match_final_config, load_final_config
+    from hindsight.core.ids import input_hash
+    from hindsight.core.ids import run_id as new_run_id
+
+    cfg_path = resolve_path("configs/final.yaml")
+    loaded_cfg = load_final_config(cfg_path)
+    cfg_data = loaded_cfg.data
+    effective_lag = int(
+        body.lag_days if body.lag_days is not None else cfg_data.get("lag_days", 90)
+    )
+    effective_k = int(
+        body.alert_budget_k
+        if body.alert_budget_k is not None
+        else cfg_data.get("alert_budget_k", 10)
+    )
+    stage_b_models = dict(((cfg_data.get("stage_b") or {}).get("models")) or {})
+    role_names = (
+        "triage",
+        "label",
+        "literature",
+        "skeptic",
+        "mechanism",
+        "advocate",
+        "judge",
+        "writer",
+    )
+    run_mode = body.mode.strip().lower()
+    if run_mode != "fake":
+        mismatches = check_settings_match_final_config(cfg_data, settings)
+        if mismatches:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Settings do not match configs/final.yaml: {'; '.join(mismatches)}",
+            )
         key_by_provider = {
             "anthropic": settings.anthropic_api_key,
             "openai": settings.openai_api_key,
@@ -396,62 +420,100 @@ def create_run(
             "gemini": settings.google_api_key,
             "vertex": settings.google_api_key,
         }
-        provider, _, _ = settings.model_for_role("judge")
-        primary_key = key_by_provider.get(provider, "")
-        if not primary_key:
-            for cand in ("google", "anthropic", "openai"):
-                if key_by_provider.get(cand):
-                    provider = cand
-                    primary_key = key_by_provider[cand]
-                    break
-        adapter = build_adapter(
-            provider, api_key=primary_key, google_api_mode=settings.google_api_mode
+        missing_keys = sorted(
+            {
+                f"{r}:{settings.model_for_role(r)[0]}"
+                for r in role_names
+                if not key_by_provider.get(settings.model_for_role(r)[0])
+            }
         )
-        adapter_cache: dict[str, BaseAdapter] = {provider: adapter}
-        for role in (
-            "triage",
-            "label",
-            "literature",
-            "skeptic",
-            "mechanism",
-            "advocate",
-            "judge",
-            "writer",
-        ):
-            rp, _, _ = settings.model_for_role(role)
-            rkey = key_by_provider.get(rp, "")
-            if rkey:
-                if rp not in adapter_cache:
-                    adapter_cache[rp] = build_adapter(
-                        rp, api_key=rkey, google_api_mode=settings.google_api_mode
-                    )
-                adapters_by_role[role] = adapter_cache[rp]
+        if missing_keys:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Missing live API keys for roles: {', '.join(missing_keys)}. "
+                    "Pass mode='fake' explicitly for fake-adapter smoke runs."
+                ),
+            )
 
-    mg = ModelGateway(
-        adapter=adapter,
-        cache=cache,
+    journal = get_journal()
+    eff_ikey = (body.idempotency_key or idempotency_key or "").strip() or None
+    if eff_ikey:
+        existing = journal.get_run_by_idempotency_key(eff_ikey)
+        if existing is not None:
+            response.status_code = 200
+            return {
+                "run_id": existing["run_id"],
+                "status": existing["status"],
+                "mode": existing.get("mode") or run_mode,
+                "lag_days": existing.get("lag_days"),
+                "config_sha256": existing.get("config_sha256") or loaded_cfg.sha256,
+                "idempotency_key": eff_ikey,
+                "deduplicated": True,
+            }
+
+    rid = new_run_id()
+    role_models_meta = {
+        r: {
+            "provider": "fake" if run_mode == "fake" else settings.model_for_role(r)[0],
+            "model_id": (
+                "fake-deterministic"
+                if run_mode == "fake"
+                else str(stage_b_models.get(r) or settings.model_for_role(r)[1])
+            ),
+        }
+        for r in role_names
+    }
+    journal.create_run(
+        run_id=rid,
+        as_of=body.T,
         budget_tokens=settings.budget_tokens,
         budget_cost_usd=settings.budget_cost_usd,
+        arm=body.arm.upper(),
+        lag_days=effective_lag,
+        config_sha256=loaded_cfg.sha256,
+        role_models=role_models_meta,
+        mode=run_mode,
+        idempotency_key=eff_ikey,
     )
-    wf = Workflow(
-        gateway=gw,
-        model_gateway=mg,
-        journal=journal,
-        adapters_by_role=adapters_by_role or None,
+    journal.finish_run(
+        rid,
+        "queued",
+        {
+            "drug_set": [d.upper() for d in body.drug_set],
+            "T": body.T,
+            "alert_budget_k": effective_k,
+            "lag_days": effective_lag,
+            "arm": body.arm.upper(),
+            "mode": run_mode,
+            "config_sha256": loaded_cfg.sha256,
+        },
     )
-    res = wf.replay(
-        ReplayConfig(
-            drug_set=[d.upper() for d in body.drug_set],
-            T=body.T,
-            alert_budget_k=body.alert_budget_k,
-            lag_days=body.lag_days,
-            arm=body.arm,
-            budget_tokens=settings.budget_tokens,
-            budget_cost_usd=settings.budget_cost_usd,
-            budget_wall_clock_seconds=settings.budget_wall_clock_seconds,
-        )
+    journal.enqueue_step(
+        rid,
+        "case_view",
+        input_hash(rid, body.T, effective_lag, *sorted(d.upper() for d in body.drug_set)),
+        step_version="1",
+        input_json=json.dumps(
+            {
+                "as_of": body.T,
+                "lag_days": effective_lag,
+                "demo_rows": [],
+                "deleted_caseids": [],
+            },
+            sort_keys=True,
+        ),
     )
-    return {"run_id": res["run_id"], "status": res["status"], "dossier_count": res["dossier_count"]}
+    return {
+        "run_id": rid,
+        "status": "queued",
+        "mode": run_mode,
+        "lag_days": effective_lag,
+        "alert_budget_k": effective_k,
+        "config_sha256": loaded_cfg.sha256,
+        "idempotency_key": eff_ikey,
+        "deduplicated": False,
+    }
 
 
 @app.get("/runs")

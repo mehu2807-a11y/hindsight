@@ -97,9 +97,36 @@ def calibrator_sha256_if_present(path: str | pathlib.Path) -> str | None:
     return sha256_bytes(p.read_bytes())
 
 
+def check_settings_match_final_config(
+    cfg_data: dict[str, Any], settings_obj: Any
+) -> list[str]:
+    """Return mismatch descriptions when settings and configs/final.yaml name different models."""
+    sb_models = dict(((cfg_data.get("stage_b") or {}).get("models")) or {})
+    mismatches: list[str] = []
+    for role in (
+        "triage",
+        "label",
+        "literature",
+        "skeptic",
+        "mechanism",
+        "advocate",
+        "judge",
+        "writer",
+    ):
+        cfg_model = str(sb_models.get(role) or "").strip()
+        if not cfg_model:
+            continue
+        _, set_model, _ = settings_obj.model_for_role(role)
+        set_clean = str(set_model or "").strip()
+        if set_clean and set_clean != cfg_model:
+            mismatches.append(f"{role}: settings={set_clean!r} != final.yaml={cfg_model!r}")
+    return mismatches
+
+
 __all__ = [
     "LoadedConfig",
     "calibrator_sha256_if_present",
+    "check_settings_match_final_config",
     "load_final_config",
     "parse_protocol_amendment_sha256",
     "verify_config_hash",
