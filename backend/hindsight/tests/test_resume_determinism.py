@@ -22,7 +22,17 @@ def _run_cv_chain(db_path: pathlib.Path, *, simulate_crash: bool) -> tuple[str, 
     engine = create_engine(db_url)
     journal = StepJournal(engine)
     run_id = "det_run"
-    journal.create_run(run_id, "2019-06-30", 10000, 1.0)
+    journal.create_run(
+        run_id,
+        "2019-06-30",
+        10000,
+        1.0,
+        arm="B3",
+        lag_days=30,
+        config_sha256="fixed_cfg",
+        role_models={"judge": {"provider": "fake", "model_id": "fake-deterministic"}},
+        mode="fake",
+    )
 
     payload = {
         "as_of": "2019-06-30",

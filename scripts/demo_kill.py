@@ -43,10 +43,25 @@ SAMPLE_CASE_PAYLOAD: dict[str, Any] = {
 }
 
 
+_FAKE_ROLE_MODELS: dict[str, dict[str, str]] = {
+    "judge": {"provider": "fake", "model_id": "fake-deterministic"}
+}
+
+
 def _baseline_merkle_root(db_url: str, run_id: str, case_key: str, case_json: str) -> str:
     engine = create_engine(db_url)
     journal = StepJournal(engine)
-    journal.create_run(run_id, "2019-12-31", 100000, 10.0)
+    journal.create_run(
+        run_id,
+        "2019-12-31",
+        100000,
+        10.0,
+        arm="B3",
+        lag_days=0,
+        config_sha256="demo_kill",
+        role_models=_FAKE_ROLE_MODELS,
+        mode="fake",
+    )
     journal.enqueue_step(run_id, "case_view", case_key, step_version="1", input_json=case_json)
     subprocess.check_call(
         [
@@ -105,7 +120,17 @@ def run_demo_kill(
         engine = create_engine(db_url)
         journal = StepJournal(engine)
         run_id = "demo_kill_run"
-        journal.create_run(run_id, "2019-12-31", 100000, 10.0)
+        journal.create_run(
+            run_id,
+            "2019-12-31",
+            100000,
+            10.0,
+            arm="B3",
+            lag_days=0,
+            config_sha256="demo_kill",
+            role_models=_FAKE_ROLE_MODELS,
+            mode="fake",
+        )
         triage_key = step_content_key(
             step_name="triage",
             step_version="1",
@@ -241,7 +266,17 @@ def _run_postgres_docker_kill(*, database_url: str = "") -> dict[str, Any]:
     engine = create_engine(pg_url)
     journal = StepJournal(engine)
     run_id = f"pg_kill_{int(time.time())}"
-    journal.create_run(run_id, "2019-12-31", 100000, 10.0)
+    journal.create_run(
+        run_id,
+        "2019-12-31",
+        100000,
+        10.0,
+        arm="B3",
+        lag_days=0,
+        config_sha256="pg_demo_kill",
+        role_models=_FAKE_ROLE_MODELS,
+        mode="fake",
+    )
     sid = journal.claim_step(
         run_id, "case_view", case_key, lease_seconds=2.0, step_version="1", input_json=case_json
     )
@@ -306,7 +341,17 @@ def _run_postgres_direct_kill(*, database_url: str = "") -> dict[str, Any]:
         engine = create_engine(pg_url)
         journal = StepJournal(engine)
         run_id = f"pg_kill_{int(time.time() * 1000)}"
-        journal.create_run(run_id, "2019-12-31", 100000, 10.0)
+        journal.create_run(
+            run_id,
+            "2019-12-31",
+            100000,
+            10.0,
+            arm="B3",
+            lag_days=0,
+            config_sha256="pg_direct_demo_kill",
+            role_models=_FAKE_ROLE_MODELS,
+            mode="fake",
+        )
 
         sid1 = journal.claim_step(run_id, "triage", triage_key, lease_seconds=60.0)
         assert sid1 is not None
