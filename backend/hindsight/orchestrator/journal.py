@@ -127,6 +127,23 @@ class StepJournal:
                     """
                 )
             )
+            conn.execute(
+                text(
+                    f"""
+                    CREATE TABLE IF NOT EXISTS human_decisions (
+                        id {pk_col},
+                        dossier_id TEXT NOT NULL,
+                        run_id TEXT NOT NULL,
+                        reviewer_id TEXT NOT NULL,
+                        agree_or_override TEXT NOT NULL,
+                        final_decision TEXT NOT NULL,
+                        rationale TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        supersedes_id INTEGER
+                    )
+                    """
+                )
+            )
             # Safe migration for pre-existing DBs lacking served_model
             cols = (
                 [
@@ -601,6 +618,94 @@ class StepJournal:
                     "now": time.time(),
                 },
             )
+
+    def append_human_decision(
+        self,
+        *,
+        dossier_id: str,
+        run_id: str,
+        reviewer_id: str,
+        agree_or_override: str,
+        final_decision: str,
+        rationale: str,
+        created_at: str,
+    ) -> dict[str, Any]:
+        """Append-only human decision record; never mutates existing decisions or AI dossier."""
+        clean_rat = rationale.strip()
+        if not clean_rat:
+            raise ValueError("rationale is required")
+        with self.engine.begin() as conn:
+            prev = conn.execute(
+                text(
+                    "SELECT id FROM human_decisions WHERE dossier_id = :did "
+                    "ORDER BY id DESC LIMIT 1"
+                ),
+                {"did": dossier_id},
+            ).fetchone()
+            sup_id = int(prev[0]) if prev else None
+            row = conn.execute(
+                text(
+                    """
+                    INSERT INTO human_decisions (
+                        dossier_id, run_id, reviewer_id, agree_or_override,
+                        final_decision, rationale, created_at, supersedes_id
+                    )
+                    VALUES (:did, :rid, :rev, :ao, :fd, :rat, :ts, :sup)
+                    RETURNING id
+                    """
+                ),
+                {
+                    "did": dossier_id,
+                    "rid": run_id,
+                    "rev": reviewer_id,
+                    "ao": agree_or_override,
+                    "fd": final_decision,
+                    "rat": clean_rat,
+                    "ts": created_at,
+                    "sup": sup_id,
+                },
+            ).fetchone()
+            new_id = int(row[0]) if row else 0
+        return {
+            "id": new_id,
+            "dossier_id": dossier_id,
+            "run_id": run_id,
+            "reviewer_id": reviewer_id,
+            "agree_or_override": agree_or_override,
+            "final_decision": final_decision,
+            "rationale": clean_rat,
+            "created_at": created_at,
+            "supersedes_id": sup_id,
+        }
+
+    def list_human_decisions(self, dossier_id: str) -> list[dict[str, Any]]:
+        with self.engine.begin() as conn:
+            rows = conn.execute(
+                text(
+                    """
+                    SELECT id, dossier_id, run_id, reviewer_id, agree_or_override,
+                           final_decision, rationale, created_at, supersedes_id
+                    FROM human_decisions
+                    WHERE dossier_id = :did
+                    ORDER BY id ASC
+                    """
+                ),
+                {"did": dossier_id},
+            ).fetchall()
+        return [
+            {
+                "id": int(r[0]),
+                "dossier_id": str(r[1]),
+                "run_id": str(r[2]),
+                "reviewer_id": str(r[3]),
+                "agree_or_override": str(r[4]),
+                "final_decision": str(r[5]),
+                "rationale": str(r[6]),
+                "created_at": str(r[7]),
+                "supersedes_id": int(r[8]) if r[8] is not None else None,
+            }
+            for r in rows
+        ]
 
     def get_dossier(self, dossier_id: str) -> dict[str, Any] | None:
         with self.engine.begin() as conn:

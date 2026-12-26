@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
+import hmac
 import json
 import os
 from typing import Any
@@ -100,6 +103,47 @@ class ReviewDecisionRequest(BaseModel):
     event_term: str | None = None
     reviewer_slot: int | None = Field(default=None, ge=1, le=2)
     reviewer_id: str | None = None
+
+
+class HumanDecisionRequest(BaseModel):
+    agree_or_override: str = Field(..., pattern="^(agree|override)$")
+    final_decision: str = Field(..., pattern="^(INVESTIGATE|MONITOR|DISMISS|NEEDS_HUMAN)$")
+    rationale: str = Field(..., min_length=1)
+
+
+def _hash_reviewer_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _load_reviewer_token_hashes() -> dict[str, str]:
+    """Load `{reviewer_id: sha256_hex}` strictly from REVIEWER_TOKEN_HASHES env var."""
+    raw = os.environ.get("REVIEWER_TOKEN_HASHES", "").strip()
+    if not raw:
+        return {}
+    loaded = json.loads(raw)
+    if not isinstance(loaded, dict):
+        return {}
+    return {
+        str(rev_id).strip(): str(tok_hash).strip().lower()
+        for rev_id, tok_hash in loaded.items()
+        if str(rev_id).strip() and str(tok_hash).strip()
+    }
+
+
+def _resolve_reviewer_from_token(x_reviewer_token: str | None) -> str:
+    token_hashes = _load_reviewer_token_hashes()
+    if not token_hashes:
+        raise HTTPException(
+            status_code=403,
+            detail="REVIEWER_TOKEN_HASHES not configured; human decision writes disabled",
+        )
+    if not x_reviewer_token:
+        raise HTTPException(status_code=401, detail="Missing X-Reviewer-Token")
+    cand_hash = _hash_reviewer_token(x_reviewer_token)
+    for reviewer_id, expected_hash in token_hashes.items():
+        if hmac.compare_digest(cand_hash, expected_hash):
+            return reviewer_id
+    raise HTTPException(status_code=401, detail="Invalid X-Reviewer-Token")
 
 
 class HealthResponse(BaseModel):
@@ -701,6 +745,45 @@ def get_audit(run_id: str, request: Request) -> dict[str, Any]:
     _enforce_rate_limit(request, _public_limiter)
     entries = get_gateway().audit_for_run(run_id)
     return {"run_id": run_id, "audit": _strip_synthetic(entries)}
+
+
+@app.post("/dossiers/{dossier_id}/decisions", status_code=201)
+def add_human_decision(
+    dossier_id: str,
+    body: HumanDecisionRequest,
+    request: Request,
+    x_reviewer_token: str | None = Header(None, alias="X-Reviewer-Token"),
+) -> dict[str, Any]:
+    _enforce_rate_limit(request, _run_limiter)
+    reviewer_id = _resolve_reviewer_from_token(x_reviewer_token)
+    clean_rat = body.rationale.strip()
+    if not clean_rat:
+        raise HTTPException(status_code=422, detail="rationale must be non-empty")
+    journal = get_journal()
+    dossier = journal.get_dossier(dossier_id)
+    if dossier is None:
+        raise HTTPException(status_code=404, detail="Dossier not found")
+    created_at = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+    rec = journal.append_human_decision(
+        dossier_id=dossier_id,
+        run_id=str(dossier.get("run_id") or ""),
+        reviewer_id=reviewer_id,
+        agree_or_override=body.agree_or_override,
+        final_decision=body.final_decision,
+        rationale=clean_rat,
+        created_at=created_at,
+    )
+    return rec
+
+
+@app.get("/dossiers/{dossier_id}/decisions")
+def get_human_decisions(dossier_id: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    journal = get_journal()
+    if journal.get_dossier(dossier_id) is None:
+        raise HTTPException(status_code=404, detail="Dossier not found")
+    items = journal.list_human_decisions(dossier_id)
+    return {"dossier_id": dossier_id, "count": len(items), "decisions": items}
 
 
 @app.get("/review/srlc")

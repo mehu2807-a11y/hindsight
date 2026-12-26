@@ -1,6 +1,6 @@
 "use client"
 
-import React from "react"
+import React, { useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
@@ -17,6 +17,48 @@ export default function DossierDetail() {
     queryFn: () => apiFetch<DossierItem>(`/dossiers/${encodeURIComponent(id)}`),
     enabled: Boolean(id),
   })
+  const { data: decisionsData, refetch: refetchDecisions } = useQuery<{
+    decisions: Array<{
+      id: number
+      reviewer_id: string
+      agree_or_override: string
+      final_decision: string
+      rationale: string
+      created_at: string
+      supersedes_id: number | null
+    }>
+  }>({
+    queryKey: ["dossier-decisions", id],
+    queryFn: () => apiFetch(`/dossiers/${encodeURIComponent(id)}/decisions`),
+    enabled: Boolean(id),
+  })
+  const [revToken, setRevToken] = useState("")
+  const [agreeOrOverride, setAgreeOrOverride] = useState<"agree" | "override">("agree")
+  const [finalDec, setFinalDec] = useState("MONITOR")
+  const [rationale, setRationale] = useState("")
+  const [decMsg, setDecMsg] = useState("")
+
+  async function submitDecision(e: React.FormEvent) {
+    e.preventDefault()
+    setDecMsg("")
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+    const res = await fetch(`${apiBase}/dossiers/${encodeURIComponent(id)}/decisions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Reviewer-Token": revToken },
+      body: JSON.stringify({
+        agree_or_override: agreeOrOverride,
+        final_decision: finalDec,
+        rationale,
+      }),
+    })
+    if (!res.ok) {
+      setDecMsg(`Error ${res.status}: ${await res.text()}`)
+      return
+    }
+    setRationale("")
+    setDecMsg("Decision appended (immutable audit row saved).")
+    await refetchDecisions()
+  }
 
   if (isLoading) return <p className="text-sm text-slate-600">Loading dossier {id}...</p>
   if (error || !dossier) {
@@ -249,6 +291,77 @@ export default function DossierDetail() {
               )
             })}
           </div>
+        )}
+      </div>
+
+      {/* Human Decision (Append-Only) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3 text-xs">
+        <h2 className="text-sm font-bold text-slate-900">Human Decision (Append-Only Audit Log)</h2>
+        <form onSubmit={submitDecision} className="grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
+          <label className="space-y-1">
+            <span className="font-semibold">Reviewer token</span>
+            <input
+              type="password"
+              value={revToken}
+              onChange={(e) => setRevToken(e.target.value)}
+              placeholder="X-Reviewer-Token"
+              className="w-full border border-slate-300 rounded px-2 py-1.5"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold">Action</span>
+            <select
+              value={agreeOrOverride}
+              onChange={(e) => setAgreeOrOverride(e.target.value as "agree" | "override")}
+              className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white"
+            >
+              <option value="agree">Agree with AI</option>
+              <option value="override">Override AI</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="font-semibold">Final decision</span>
+            <select
+              value={finalDec}
+              onChange={(e) => setFinalDec(e.target.value)}
+              className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white"
+            >
+              <option value="INVESTIGATE">INVESTIGATE</option>
+              <option value="MONITOR">MONITOR</option>
+              <option value="DISMISS">DISMISS</option>
+              <option value="NEEDS_HUMAN">NEEDS_HUMAN</option>
+            </select>
+          </label>
+          <button
+            type="submit"
+            className="px-3 py-1.5 rounded bg-slate-900 text-white font-semibold"
+          >
+            Record decision
+          </button>
+          <label className="md:col-span-4 space-y-1">
+            <span className="font-semibold">Rationale (required)</span>
+            <input
+              type="text"
+              value={rationale}
+              onChange={(e) => setRationale(e.target.value)}
+              placeholder="Clinical rationale for agreeing or overriding..."
+              className="w-full border border-slate-300 rounded px-2 py-1.5"
+            />
+          </label>
+        </form>
+        {decMsg && <p className="text-blue-900 bg-blue-50 border border-blue-200 rounded p-2">{decMsg}</p>}
+        {(decisionsData?.decisions || []).length === 0 ? (
+          <p className="text-slate-600">DRAFT, not reviewed — no human decision recorded yet.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {(decisionsData?.decisions || []).map((row) => (
+              <li key={row.id} className="py-2">
+                <strong>#{row.id} {row.final_decision}</strong> ({row.agree_or_override}) by{" "}
+                <code>{row.reviewer_id}</code> at <span className="font-mono">{row.created_at}</span>
+                {row.supersedes_id ? ` · supersedes #${row.supersedes_id}` : ""} — {row.rationale}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
