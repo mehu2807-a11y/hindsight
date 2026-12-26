@@ -382,6 +382,8 @@ class Workflow:
         verifier = Verifier(self.gateway)
         dossiers: list[dict[str, Any]] = []
         partial_reason: str | None = None
+        stage_a_dismissed_by_reason: Counter[str] = Counter()
+        not_reviewed_budget_cap = 0
 
         triage_agent = TriageAgent(self.model_gateway, *self._agent_cfg("triage"))
         label_agent = LabelAgent(self.model_gateway, *self._agent_cfg("label"))
@@ -527,9 +529,9 @@ class Workflow:
             drug_class = config.drug_classes.get(d_up, "")
 
             if arm == "B0":
-                for s in [x for x in cand_signals if x.get("evans_signal")][
-                    : config.alert_budget_k
-                ]:
+                qual_b0 = [x for x in cand_signals if x.get("evans_signal")]
+                not_reviewed_budget_cap += max(0, len(qual_b0) - config.alert_budget_k)
+                for s in qual_b0[: config.alert_budget_k]:
                     dossiers.append(
                         {
                             "dossier_id": input_hash(rid, d_up, s["event"], as_of, arm)[:16],
@@ -553,7 +555,9 @@ class Workflow:
                 continue
 
             if arm == "B1":
-                for s in [x for x in cand_signals if x.get("ic_signal")][: config.alert_budget_k]:
+                qual_b1 = [x for x in cand_signals if x.get("ic_signal")]
+                not_reviewed_budget_cap += max(0, len(qual_b1) - config.alert_budget_k)
+                for s in qual_b1[: config.alert_budget_k]:
                     dossiers.append(
                         {
                             "dossier_id": input_hash(rid, d_up, s["event"], as_of, arm)[:16],
@@ -665,6 +669,8 @@ class Workflow:
                     )
                 # Preserve non-empty safety fallback only if every single candidate was dropped
                 if kept_pool or not b1_pool:
+                    for _fa in filtered_summary:
+                        stage_a_dismissed_by_reason[str(_fa.get("reason") or "filtered")] += 1
                     b1_pool = kept_pool
             if config.priority_order == "a_then_ic025":
                 b1_pool = sorted(
@@ -812,6 +818,7 @@ class Workflow:
             )
             chosen = triage_res.get("signals", []) if isinstance(triage_res, dict) else []
 
+            produced_before_drug = len(dossiers)
             if arm == "B2":
                 for ts in chosen[: config.alert_budget_k]:
                     ev_n = str(ts.get("event", ""))
@@ -838,6 +845,9 @@ class Workflow:
                             "time_lock_receipt": time_lock_receipt(self.gateway, rid),
                         }
                     )
+                not_reviewed_budget_cap += max(
+                    0, len(b1_pool) - (len(dossiers) - produced_before_drug)
+                )
                 continue
 
             if arm == "NAMES_ONLY":
@@ -914,6 +924,9 @@ class Workflow:
                     }
                     self.journal.save_dossier(dos_no, run_id=rid)
                     dossiers.append(dos_no)
+                not_reviewed_budget_cap += max(
+                    0, len(b1_pool) - (len(dossiers) - produced_before_drug)
+                )
                 continue
 
             # 5. Fan-out per triaged signal
@@ -1926,6 +1939,9 @@ class Workflow:
                 self.journal.save_dossier(dossier_obj, run_id=rid)
                 dossiers.append(dossier_obj)
 
+            not_reviewed_budget_cap += max(
+                0, len(b1_pool) - (len(dossiers) - produced_before_drug)
+            )
             if partial_reason:
                 break
 
@@ -2010,6 +2026,8 @@ class Workflow:
             s.receipt_hash for s in j_steps if s.status == "completed" and s.receipt_hash
         ]
         merkle_root = compute_merkle_root(receipt_hashes)
+        stage_a_dismissed_total = sum(stage_a_dismissed_by_reason.values())
+        alerts_found_total = len(dossiers) + stage_a_dismissed_total + not_reviewed_budget_cap
         result_summary = {
             "run_id": rid,
             "status": final_status,
@@ -2018,6 +2036,9 @@ class Workflow:
             "as_of": as_of,
             "arm": arm,
             "dossier_count": len(dossiers),
+            "alerts_found_total": alerts_found_total,
+            "stage_a_dismissed_by_reason": dict(sorted(stage_a_dismissed_by_reason.items())),
+            "not_reviewed_budget_cap": not_reviewed_budget_cap,
             "receipt_count": len(receipt_hashes),
             "merkle_root": merkle_root,
             "already_labeled_count": already_labeled_count,

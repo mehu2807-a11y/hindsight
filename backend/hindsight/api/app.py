@@ -25,6 +25,7 @@ from hindsight.eval.reveal import (
     get_review_disagreements,
     reveal_label_changes_checked,
 )
+from hindsight.orchestrator.funnel import aggregate_funnels, compute_run_funnel
 from hindsight.pipeline.dag import list_pipeline_dags
 from hindsight.provenance.signal_record import build_signal_record, render_signal_record_markdown
 from hindsight.settings import settings
@@ -582,6 +583,35 @@ def get_run(run_id: str, request: Request) -> dict[str, Any]:
     if rec is None:
         raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
     return rec
+
+
+@app.get("/runs/{run_id}/funnel")
+def get_run_funnel(run_id: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    journal = get_journal()
+    rec = journal.get_run(run_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    return compute_run_funnel(rec)
+
+
+@app.get("/funnel")
+def get_workload_funnel(
+    request: Request,
+    limit: int = Query(default=25, ge=1, le=200),
+) -> dict[str, Any]:
+    _enforce_rate_limit(request, _public_limiter)
+    journal = get_journal()
+    runs_meta, _ = journal.list_runs(limit=limit, offset=0)
+    funnels: list[dict[str, Any]] = []
+    for rm in runs_meta:
+        rid = str(rm.get("run_id") or "")
+        if not rid or _contains_synthetic(rm):
+            continue
+        full = journal.get_run(rid)
+        if full is not None:
+            funnels.append(compute_run_funnel(full))
+    return aggregate_funnels(funnels)
 
 
 @app.get("/runs/{run_id}/trace")

@@ -133,6 +133,41 @@ export interface EvalResponse {
   curated_cases?: Array<{ category: string; title: string; dossier_id: string; summary: string }>
 }
 
+export interface RunFunnel {
+  run_id: string
+  arm: string
+  as_of: string
+  status: string
+  alerts_found: number
+  already_labeled: number
+  dismissed: number
+  dismissed_by_reason: Record<string, number>
+  monitored: number
+  sent_to_human: number
+  failed: number
+  not_reviewed_budget_cap: number
+  work_saved_count: number
+  work_saved_note: string
+  invariant_ok: boolean
+}
+
+export interface AggregateFunnelResponse {
+  run_count: number
+  run_ids: string[]
+  alerts_found: number
+  already_labeled: number
+  dismissed: number
+  dismissed_by_reason: Record<string, number>
+  monitored: number
+  sent_to_human: number
+  failed: number
+  not_reviewed_budget_cap: number
+  work_saved_count: number
+  work_saved_note: string
+  invariant_ok: boolean
+  runs: RunFunnel[]
+}
+
 export async function apiFetch<T = unknown>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { cache: "no-store" })
   if (!res.ok) {

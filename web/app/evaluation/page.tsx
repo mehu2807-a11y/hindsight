@@ -4,13 +4,17 @@ import React from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { ShieldCheck } from "lucide-react"
-import { apiFetch, EvalResponse } from "../../lib/api"
+import { AggregateFunnelResponse, apiFetch, EvalResponse } from "../../lib/api"
 import { WhatThisDoesNotShow } from "../../components/WhatThisDoesNotShow"
 
 export default function Evaluation() {
   const { data, isLoading, error } = useQuery<EvalResponse>({
     queryKey: ["eval-full"],
     queryFn: () => apiFetch<EvalResponse>("/eval/hindsight_v1"),
+  })
+  const { data: funnel } = useQuery<AggregateFunnelResponse>({
+    queryKey: ["workload-funnel"],
+    queryFn: () => apiFetch<AggregateFunnelResponse>("/funnel?limit=25"),
   })
 
   const arms = data?.arms ? Object.values(data.arms) : []
@@ -123,6 +127,55 @@ export default function Evaluation() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+            )}
+          </div>
+
+          {/* Workload Funnel */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-slate-900">Workload Funnel (Stored Runs)</h2>
+              <span className="text-[11px] font-mono text-slate-600">
+                Runs counted: {funnel?.run_count ?? 0} · sum invariant:{" "}
+                {funnel?.invariant_ok ? "OK" : "CHECK"}
+              </span>
+            </div>
+            <p className="text-xs text-slate-700">
+              Every alert lands in exactly one bucket totaling <strong>{funnel?.alerts_found ?? 0}</strong>.{" "}
+              Work saved counts <strong>only</strong> already-labeled + dismissed ({funnel?.work_saved_count ?? 0});{" "}
+              failed and budget-capped items are never counted as work saved.
+            </p>
+            {funnel && funnel.run_count > 0 ? (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
+                  {[
+                    ["Alerts Found", funnel.alerts_found, "bg-slate-100"],
+                    ["Already Labeled", funnel.already_labeled, "bg-emerald-50"],
+                    ["Dismissed", funnel.dismissed, "bg-emerald-50"],
+                    ["Monitored", funnel.monitored, "bg-blue-50"],
+                    ["Sent to Human", funnel.sent_to_human, "bg-indigo-50"],
+                    ["Failed", funnel.failed, "bg-rose-50"],
+                    ["Not Reviewed (Cap)", funnel.not_reviewed_budget_cap, "bg-amber-50"],
+                  ].map(([lbl, val, cls]) => (
+                    <div key={String(lbl)} className={`${String(cls)} border border-slate-200 rounded-lg p-2.5`}>
+                      <div className="text-[11px] text-slate-600">{String(lbl)}</div>
+                      <div className="text-lg font-bold text-slate-950">{String(val)}</div>
+                    </div>
+                  ))}
+                </div>
+                {Object.keys(funnel.dismissed_by_reason || {}).length > 0 && (
+                  <p className="text-xs text-slate-700">
+                    Dismissed by reason:{" "}
+                    {Object.entries(funnel.dismissed_by_reason)
+                      .map(([k, v]) => `${k}=${v}`)
+                      .join(", ")}
+                  </p>
+                )}
+                <div className="text-[11px] font-mono text-slate-600 break-all">
+                  Run IDs: {funnel.run_ids.join(", ")}
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-slate-600">No stored runs found yet.</p>
             )}
           </div>
 
