@@ -12,21 +12,21 @@ flowchart LR
     SRC[FAERS / DailyMed / PubMed / SrLC] --> ING[Parsers + dedupe] --> STORE[(DuckDB + Parquet<br/>56Q DEMO..RPSR + THER)]
   end
 
-  subgraph Replay["Replay process (no ground-truth capability)"]
-    VIEW["AsOfView T (timelock/view.py)<br/>SQL WHERE source_date &lt;= T - lag"]
-    STEPS["Step registry (pipeline/steps/*.py)<br/>15 pure @step functions, typed Pydantic I/O"]
-    DAG["Pipeline DAGs (configs/pipelines/*.yaml)<br/>13 arms declared as data"]
-    ENG["Durable journal + real worker<br/>(orchestrator/journal.py, worker.py)"]
-    PROV["Provenance receipts + Merkle root<br/>(provenance/receipts.py, merkle.py)"]
-    STORE --> VIEW --> STEPS
-    DAG --> ENG --> STEPS --> PROV
+  subgraph Replay["Production replay path (Workflow.replay + shared @step functions)"]
+    GW["TimeLockGateway (gateway/time_lock.py)<br/>as_of wall + evidence SHA-256 + audit"]
+    SHARED["Shared @step handlers (migrated):<br/>case_view, miner"]
+    INLINE["Workflow.replay inline stages (remaining):<br/>stage_a_filter, profiler, triage, label, lit,<br/>mechanism, skeptic, commitments, falsify,<br/>advocate, judge, enforce, write"]
+    ENG["Durable StepJournal + real worker<br/>(orchestrator/journal.py, worker.py)"]
+    STORE --> GW --> SHARED --> INLINE
+    ENG --> SHARED
+    INLINE --> ENG
   end
 
   subgraph Eval["Eval process (separate capability)"]
     GT["GroundTruthReader (eval/ground_truth.py)<br/>no shared base class with replay"] --> SCORE["Metrics, CIs, Empirical Null"]
   end
 
-  PROV --> LEDGER[(Sealed ledger + Merkle root)]
+  INLINE --> LEDGER[(Sealed ledger + Merkle root)]
   LEDGER --> SCORE
   LEDGER --> API[Read-only FastAPI + reveal guard] --> UI[Next.js UI]
   SCORE --> API
@@ -98,6 +98,8 @@ Live DAG JSON endpoint: `GET /architecture/pipelines`.
 ## Migration Status (Honest Disclosure)
 
 - **`Workflow.replay` (`backend/hindsight/orchestrator/workflows.py`) is the production path** used by `make_eval.py`, `make_ledger.py`, `api/app.py`, and `benchmark_scalability.py`.
+- **Migrated to shared `@step` handlers (called by both `Workflow.replay` and `worker.py`):** `case_view` and `miner` (verified byte-identical against `test_characterization_replay.py`).
+- **Remaining inline stages in `Workflow.replay`:** `stage_a_filter`, `profiler`, `triage`, `label`, `literature`, `mechanism`, `skeptic`, `commitments`, `falsify`, `advocate`, `judge`, `enforce`, `write`.
 - **`pipeline/runner.py:replay_dag` is experimental** — it runs `B0`/`B1` over the SQL-enforced `AsOfView` and YAML DAG loader, and the full evaluation harness has not yet been migrated onto it.
 - All 15 `@step` modules, YAML DAG loader, SQL `AsOfView`, split `timelock/` + `tests_stat/falsification/`, isolated `GroundTruthReader`, provenance receipts, Merkle roots, reveal guard, and real worker execution are implemented and unit-tested.
 - Agent ablation tables comparing `B3F` with/without `Advocate` and `Mechanism` on dev will be populated once human-approved `data/reference_set.parquet` exists.

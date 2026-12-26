@@ -41,6 +41,9 @@ from hindsight.orchestrator.commitments import (
 from hindsight.orchestrator.journal import StepJournal
 from hindsight.orchestrator.self_grade import grade_prediction_checks, summarize_self_grades
 from hindsight.orchestrator.worker import StepResult, Worker
+from hindsight.pipeline.context import StepContext
+from hindsight.pipeline.registry import get_step
+from hindsight.pipeline.steps import register_all_steps
 from hindsight.profiler import features as profiler_features
 from hindsight.settings import settings
 from hindsight.stats.batch import compute_cohort_signals_with_context
@@ -267,21 +270,37 @@ class Workflow:
         )
         worker = Worker(self.journal, rid, lease_seconds=config.lease_seconds)
 
-        # 1. Case view & marginals through Time-Lock Gateway
+        # 1. Case view through shared registered @step("case_view") (same code as worker.py)
+        register_all_steps()
+        step_ctx = StepContext(
+            run_id=rid,
+            as_of=as_of,
+            arm=arm,
+            lag_days=config.lag_days,
+            gateway=self.gateway,
+            model_gateway=self.model_gateway,
+            journal=self.journal,
+            umls_index=self.umls_index,
+        )
         demo_rows = list(bundle.get("demo", []))
-        deleted_ids = set(bundle.get("deleted_caseids", []))
+        deleted_ids = sorted(int(x) for x in bundle.get("deleted_caseids", []))
         case_res = worker.run_step(
             "case_view",
             input_hash(rid, as_of, config.lag_days, len(demo_rows)),
             lambda: StepResult(
-                data=self.gateway.faers_cases(
-                    rid,
-                    "case_view",
-                    as_of,
-                    demo_rows,
-                    lag_days=config.lag_days,
-                    deleted_caseids=deleted_ids,
-                ).items
+                data=list(
+                    get_step("case_view")
+                    .execute(
+                        step_ctx,
+                        {
+                            "as_of": as_of,
+                            "lag_days": config.lag_days,
+                            "demo_rows": demo_rows,
+                            "deleted_caseids": deleted_ids,
+                        },
+                    )
+                    .cases
+                )
             ),
         )
         as_of_case_list = case_res if isinstance(case_res, list) else []
@@ -292,12 +311,13 @@ class Workflow:
         rpsr_rows = list(bundle.get("rpsr", []))
         ther_rows = list(bundle.get("ther", []))
 
-        # 2. Signal Miner (deterministic code)
+        # 2. Signal Miner through shared registered @step("miner") (same code as worker.py)
         umls = (
             self.umls_index
             if self.umls_index is not None
             else get_umls_index(settings.umls_data_dir)
         )
+        step_ctx.umls_index = umls
         resolved_aliases = umls.build_drug_aliases([{"ingredient": d} for d in config.drug_set])
         if drug_aliases:
             for dk, syns in drug_aliases.items():
@@ -318,15 +338,23 @@ class Workflow:
         )
 
         def _run_miner() -> StepResult:
-            sigs: dict[str, list[dict[str, Any]]] = batch_ctx["signals_by_drug"]
-            for d_up, sig_list in sigs.items():
-                for sig in sig_list:
-                    eid = self.gateway.store_computed_evidence(
-                        rid, "signal_miner", f"stats:{d_up}:{sig['event']}", as_of, sig
-                    )
-                    sig["evidence_id"] = eid
-                    sig["evidence_ids"] = [eid]
-            return StepResult(data=sigs)
+            m_out = get_step("miner").execute(
+                step_ctx,
+                {
+                    "as_of": as_of,
+                    "drug_set": list(config.drug_set),
+                    "cases": as_of_case_list,
+                    "drug_rows": drug_rows,
+                    "reac_rows": reac_rows,
+                    "drug_roles": list(config.drug_roles),
+                    "drug_aliases": {
+                        dk: sorted(syns) for dk, syns in resolved_aliases.items()
+                    },
+                    "a_min": int(config.a_min),
+                    "precomputed_marginals": bundle.get("precomputed_marginals"),
+                },
+            )
+            return StepResult(data=dict(m_out.signals_by_drug))
 
         signals_by_drug = worker.run_step(
             "signal_miner", input_hash(rid, as_of, *config.drug_set), _run_miner
