@@ -26,6 +26,7 @@ from hindsight.eval.reveal import (
     reveal_label_changes_checked,
 )
 from hindsight.pipeline.dag import list_pipeline_dags
+from hindsight.provenance.signal_record import build_signal_record, render_signal_record_markdown
 from hindsight.settings import settings
 
 app = FastAPI(
@@ -669,6 +670,62 @@ def download_dossier_bundle(dossier_id: str, request: Request) -> Response:
         content=zip_bytes,
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="evidence_bundle_{dossier_id}.zip"'},
+    )
+
+
+@app.get("/dossiers/{dossier_id}/signal-record")
+def export_signal_record(
+    dossier_id: str,
+    request: Request,
+    format: str = Query(default="json", pattern="^(json|md)$"),
+) -> Response:
+    _enforce_rate_limit(request, _public_limiter)
+    journal = get_journal()
+    dos = journal.get_dossier(dossier_id)
+    if dos is None or _contains_synthetic(dos):
+        raise HTTPException(status_code=404, detail=f"Dossier {dossier_id} not found")
+    run_id = str(dos.get("run_id") or "")
+    run_rec = journal.get_run(run_id) if run_id else None
+    steps = journal.list_steps(run_id) if run_id else []
+    human_decisions = journal.list_human_decisions(dossier_id)
+    same_drug, _ = journal.list_dossiers(limit=2000, offset=0, drug=str(dos.get("drug") or ""))
+    ev_low = str(dos.get("event") or "").lower()
+    matching_dates = sorted(
+        str(d.get("as_of") or "")
+        for d in same_drug
+        if str(d.get("event") or "").lower() == ev_low and str(d.get("as_of") or "")
+    )
+    det_date = matching_dates[0] if matching_dates else str(dos.get("as_of") or "")
+    from hindsight.core.config import load_final_config
+
+    fallback_sha = ""
+    cfg_path = resolve_path("configs/final.yaml")
+    if cfg_path.exists():
+        fallback_sha = load_final_config(cfg_path).sha256
+    record = build_signal_record(
+        dos,
+        human_decisions=human_decisions,
+        run_record=run_rec,
+        steps=steps,
+        gateway=get_gateway(),
+        detection_date=det_date,
+        fallback_config_sha256=fallback_sha,
+    )
+    if format == "md":
+        md_text = render_signal_record_markdown(record)
+        return Response(
+            content=md_text,
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="signal_record_{dossier_id}.md"'
+            },
+        )
+    return Response(
+        content=json.dumps(record, indent=2, sort_keys=True, default=str),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="signal_record_{dossier_id}.json"'
+        },
     )
 
 

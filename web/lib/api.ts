@@ -145,4 +145,8 @@ export function bundleDownloadUrl(dossierId: string): string {
   return `${API_BASE}/dossiers/${encodeURIComponent(dossierId)}/bundle`
 }
 
+export function signalRecordDownloadUrl(dossierId: string, format: "json" | "md"): string {
+  return `${API_BASE}/dossiers/${encodeURIComponent(dossierId)}/signal-record?format=${format}`
+}
+
 export const _meta: Metadata | null = null

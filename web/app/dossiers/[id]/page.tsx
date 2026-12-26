@@ -6,7 +6,7 @@ import { useParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Download, ExternalLink, Lock, ShieldCheck } from "lucide-react"
-import { apiFetch, bundleDownloadUrl, DossierItem } from "../../../lib/api"
+import { apiFetch, bundleDownloadUrl, DossierItem, signalRecordDownloadUrl } from "../../../lib/api"
 
 export default function DossierDetail() {
   const params = useParams<{ id: string }>()
@@ -112,13 +112,29 @@ export default function DossierDetail() {
             </Link>
           </div>
         </div>
-        <a
-          href={bundleDownloadUrl(dossier.dossier_id)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
-        >
-          <Download className="w-4 h-4" aria-hidden="true" />
-          <span>Download evidence bundle (.zip)</span>
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={signalRecordDownloadUrl(dossier.dossier_id, "md")}
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-xs font-semibold"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Signal Record (.md)</span>
+          </a>
+          <a
+            href={signalRecordDownloadUrl(dossier.dossier_id, "json")}
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-xs font-semibold"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Signal Record (.json)</span>
+          </a>
+          <a
+            href={bundleDownloadUrl(dossier.dossier_id)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+            <span>Download evidence bundle (.zip)</span>
+          </a>
+        </div>
       </div>
 
       {/* Stats + Quarterly Count Chart */}
