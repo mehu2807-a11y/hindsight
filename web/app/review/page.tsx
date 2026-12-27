@@ -196,7 +196,7 @@ export default function ReviewQueue() {
             setQueryText(e.target.value)
             setPage(0)
           }}
-          placeholder="Filter by drug, term, sentence, prior label, window..."
+          placeholder="Filter drug, term, label, window..."
           aria-label="Filter candidates"
           className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white w-72"
         />

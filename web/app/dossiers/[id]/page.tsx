@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
@@ -37,6 +37,16 @@ export default function DossierDetail() {
   const [finalDec, setFinalDec] = useState("MONITOR")
   const [rationale, setRationale] = useState("")
   const [decMsg, setDecMsg] = useState("")
+
+  useEffect(() => {
+    const aiDec = String(dossier?.decision || "").toUpperCase()
+    if (
+      agreeOrOverride === "agree" &&
+      (aiDec === "INVESTIGATE" || aiDec === "MONITOR" || aiDec === "DISMISS" || aiDec === "NEEDS_HUMAN")
+    ) {
+      setFinalDec(aiDec)
+    }
+  }, [dossier?.decision, agreeOrOverride])
 
   async function submitDecision(e: React.FormEvent) {
     e.preventDefault()

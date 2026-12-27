@@ -36,6 +36,7 @@ export default function Dossiers() {
           <option value="INVESTIGATE">INVESTIGATE</option>
           <option value="MONITOR">MONITOR</option>
           <option value="DISMISS">DISMISS</option>
+          <option value="ALREADY_LABELED">ALREADY_LABELED</option>
         </select>
       </div>
 
@@ -60,11 +61,11 @@ export default function Dossiers() {
                 href={`/dossiers/${encodeURIComponent(d.dossier_id)}`}
                 className="bg-white border border-slate-200 hover:border-blue-400 rounded-xl p-5 shadow-sm block space-y-2"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-start justify-between gap-2">
                   <span className="font-bold text-slate-950">
                     {d.drug} + <span className="capitalize">{d.event}</span>
                   </span>
-                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-300">
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-300 whitespace-nowrap shrink-0">
                     {d.decision} ({d.confidence})
                   </span>
                 </div>
