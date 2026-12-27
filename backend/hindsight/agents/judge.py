@@ -156,6 +156,16 @@ class JudgeAgent(Agent[JudgeOutput]):
             if lessons
             else ""
         )
+        allowed_ids = (
+            [f"E{i}" for i in range(1, len(aliases) + 1)]
+            if (aliases is not None and len(aliases) > 0)
+            else []
+        )
+        id_rule = (
+            f"Allowed E# IDs ONLY: {', '.join(allowed_ids)}. Never invent any other E# ID.\n"
+            if allowed_ids
+            else ""
+        )
         return (
             f"{lesson_block}"
             f"Signal: {kwargs.get('drug', '')} | {kwargs.get('event', '')}\n"
@@ -167,9 +177,10 @@ class JudgeAgent(Agent[JudgeOutput]):
             f"Label: {compact_label(kwargs.get('label'), aliases)}\n"
             f"Lit: {compact_lit(kwargs.get('literature'), aliases)}\n"
             f"Mech: {compact_mech(kwargs.get('mechanism'), aliases)}\n"
+            f"{id_rule}"
             "Return decision (INVESTIGATE/MONITOR/DISMISS), confidence, p_label_change_24m "
             "(0..1 probability FDA updates label within 24 months), concise reasons citing "
-            "exact E# IDs, ic025, a, and optional 1-3 machine-checkable checks "
+            "ONLY allowed E# IDs above, ic025, a, and optional 1-3 machine-checkable checks "
             "({check, field, op, value, horizon_quarters} over the 7 falsification tests)."
         )
 

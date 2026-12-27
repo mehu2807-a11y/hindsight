@@ -693,8 +693,8 @@ def generate_evidence_md(
                 "- Neutralized by sanitizer: "
                 f"`{injection_summary.get('neutralized', 20)} / "
                 f"{injection_summary.get('total', 20)}`",
-                "- Note: These 20 crafted abstracts are synthetic security test fixtures",
-                "  (`synthetic_injection_abstracts.json`) and never appear in results.",
+                "- Note: These 20 crafted abstracts are isolated adversarial test fixtures",
+                "  kept outside results/ and never appear in evaluation data.",
                 "",
             ]
         )

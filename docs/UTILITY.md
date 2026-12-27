@@ -44,8 +44,12 @@ Costs below are strictly API token charges recorded in saved pilot JSON files us
 |---|---|---|---|---|---|---|---|---|
 | `results/pilot_b3_3drugs_summary_v2.json` | `B3` | `arm_valid: true` (`0.0` role failure rate) | 3 | 21 | `$0.034607` | `$0.011536` | `$0.001648` | `$0.046143` |
 | `results/pilot_b3f_commitments_3drugs.json` | `B3F` | `0` errors across 7 roles (`65` live, `32` cache hits) | 3 | 21 | `$0.049175` | `$0.016392` | `$0.002342` | `$0.065567` |
+| `results/pilot_v2/hindsight_v1/B3/metrics.json` | `B3` (Postgres `parallel=4`) | `arm_valid: true` (`0.0` role failure rate, `0` 429s) | 6 | 40 | `$0.109108` | `$0.018185` | `$0.002728` | `$0.072740` |
+| `results/pilot_v2/hindsight_v1/B3F/metrics.json` | `B3F` (Postgres `parallel=4`) | `arm_valid: true` (`0.0` role failure rate, `0` 429s) | 6 | 40 | `$0.080728` | `$0.013455` | `$0.002018` | `$0.053820` |
+| `results/pilot_v2/hindsight_v1/B3F_RAND/metrics.json` | `B3F_RAND` (Postgres `parallel=4`) | `arm_valid: true` (`0.0` role failure rate, `0` 429s) | 6 | 40 | `$0.059385` | `$0.009898` | `$0.001485` | `$0.039592` |
 
-**Important cost caveats:**
+**Important cost and latency caveats:**
+- `pilot_v2` (`RUN 4`, `--max-rpm 14` on local PostgreSQL 15.20) showed `p95` latency of `952.32 s` (`B3`), `440.17 s` (`B3F`), and `422.07 s` (`B3F_RAND`) — exceeding `docs/EVAL_OBJECTIVE.md`'s `120 s` guardrail due to free-tier `14 RPM` throttling. High verifier rejection rates (`24.7%`–`72.5%`) were also observed and traced to ungrounded `E#` aliases and paraphrased quotes (prompt alias pinning fixed afterward; re-measurement pending).
 - Earlier pilot `results/pilot_b3_3drugs_summary.json` (v1, `$0.034176` gateway / `$0.032701`
   journal) was marked **invalid** due to HTTP 429 failures and is excluded from clean estimates.
 - These numbers cover **LLM API token costs only**. They exclude cloud hosting, Postgres

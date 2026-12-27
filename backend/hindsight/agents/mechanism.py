@@ -47,22 +47,33 @@ class MechanismAgent(Agent[MechanismOutput]):
         event = str(kwargs.get("event", ""))
         aliases: EvidenceAliasTable | None = kwargs.get("_aliases")
         ev_slim = []
+        allowed_ids: list[str] = []
         for item in kwargs.get("evidence", []):
             if not isinstance(item, dict):
                 continue
             raw_eid = str(item.get("evidence_id", ""))
+            e_tag = aliases.alias(raw_eid) if (aliases and raw_eid) else raw_eid
+            if e_tag:
+                allowed_ids.append(e_tag)
             ev_slim.append(
                 {
-                    "e": aliases.alias(raw_eid) if (aliases and raw_eid) else raw_eid,
+                    "e": e_tag,
                     "t": str(item.get("text", ""))[:500],
                 }
             )
         san = sanitize_untrusted_text(compact_json(ev_slim), source_label="mechanism_evidence")
+        id_clause = (
+            f" Allowed E# IDs: {', '.join(allowed_ids)} (do NOT invent other IDs)."
+            if allowed_ids
+            else ""
+        )
         return (
             f"Drug: {drug} | Class: {drug_class} | Mech: {mechanism} | Event: {event}\n"
             f"Evidence:\n{san.wrapped_text}\n"
             "Return plausibility (plausible/possible/implausible/unknown), concise rationale, "
-            "verbatim quote, and exact E# evidence_ids."
+            "an exact contiguous verbatim quote copied from evidence 't' (no paraphrasing or "
+            "ellipsis), and exact E# evidence_ids."
+            + id_clause
         )
 
     def build_inputs(self, **kwargs: Any) -> dict[str, Any]:

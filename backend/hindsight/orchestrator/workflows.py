@@ -519,7 +519,17 @@ class Workflow:
                 else:
                     return None
                 return resp.items[0] if resp.items else None
-            except Exception:
+            except (ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
+                self.gateway._audit(
+                    rid, step_lbl, tname or "falsification", "error", as_of, 0, 0,
+                    f"{type(exc).__name__}: {exc}",
+                )
+                return None
+            except Exception as exc:
+                self.gateway._audit(
+                    rid, step_lbl, tname or "falsification", "unexpected_error", as_of, 0, 0,
+                    f"{type(exc).__name__}: {exc}",
+                )
                 return None
 
         for drug_name in config.drug_set:
@@ -1338,7 +1348,7 @@ class Workflow:
                         for c_idx, raw_c in enumerate(raw_comms[:3], start=1):
                             try:
                                 c_obj = Commitment.model_validate(raw_c)
-                            except Exception:
+                            except (ValueError, TypeError):
                                 continue
                             c_hash = commitment_sha256(c_obj)
 

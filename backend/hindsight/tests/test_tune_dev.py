@@ -88,9 +88,10 @@ def test_check_fold_excluded_from_selection_and_scored_once_after() -> None:
         arm: str, recs: list[dict[str, Any]], pos: list[Any], **kw: Any
     ) -> dict[str, Any]:
         call_log.append((arm, {str(r["drug"]) for r in recs}))
-        return orig_eval(arm, recs, pos, **kw)
+        res: dict[str, Any] = orig_eval(arm, recs, pos, **kw)
+        return res
 
-    tune_dev.evaluate_arm_results = _spy_eval  # type: ignore[assignment]
+    tune_dev.evaluate_arm_results = _spy_eval
     try:
         rows, best, check_score, check_fold = tune_dev.run_stage_a_tuning(
             dev_drugs=dev_drugs,
@@ -103,7 +104,7 @@ def test_check_fold_excluded_from_selection_and_scored_once_after() -> None:
             sig_time_s=0.1,
         )
     finally:
-        tune_dev.evaluate_arm_results = orig_eval  # type: ignore[assignment]
+        tune_dev.evaluate_arm_results = orig_eval
 
     assert len(rows) == 6
     assert best is not None

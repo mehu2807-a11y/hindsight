@@ -105,6 +105,7 @@ class LiteratureAgent(Agent[LiteratureOutput]):
             f"Drug: {drug} | Event: {event}",
             "Abstracts (untrusted; cite verbatim quote <=30 words & E# evidence_id):",
         ]
+        allowed_ids: list[str] = []
         for a in abstracts:
             abs_txt = str(a.get("abstract", ""))
             if len(abs_txt) > 950:
@@ -114,10 +115,22 @@ class LiteratureAgent(Agent[LiteratureOutput]):
             edat_val = a.get("edat") or a.get("source_date", "")
             raw_eid = str(a.get("evidence_id", ""))
             e_tag = aliases.alias(raw_eid) if (aliases and raw_eid) else raw_eid
+            if e_tag:
+                allowed_ids.append(e_tag)
             lines.append(
                 f"PMID {a.get('pmid')} (edat={edat_val}, e={e_tag}):\n{san.wrapped_text}"
             )
-        lines.append("Classify supporting/refuting/mentioning/irrelevant; keep summary <=30 words.")
+        id_rule = (
+            f" Allowed evidence_id values: {', '.join(allowed_ids)}."
+            if allowed_ids
+            else ""
+        )
+        lines.append(
+            "Classify supporting/refuting/mentioning/irrelevant; keep summary <=30 words. "
+            "Copy quote as an exact contiguous verbatim substring of Title or Abstract "
+            "(no paraphrasing, no ellipsis, no added brackets)."
+            + id_rule
+        )
         return "\n".join(lines)
 
     def build_inputs(self, **kwargs: Any) -> dict[str, Any]:

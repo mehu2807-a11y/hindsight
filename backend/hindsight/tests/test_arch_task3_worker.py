@@ -14,6 +14,7 @@ from hindsight.llm.gateway import ModelGateway
 from hindsight.orchestrator import worker as worker_mod
 from hindsight.orchestrator.journal import StepJournal
 from hindsight.orchestrator.workflows import ReplayConfig, Workflow
+from hindsight.settings import settings
 from hindsight.tests.test_characterization_replay import fixed_bundle, fixed_fake_adapter
 
 
@@ -46,7 +47,7 @@ def test_worker_fails_missing_api_key_for_live_run(
     monkeypatch.setattr(
         worker_mod,
         "settings",
-        dataclasses.replace(worker_mod.settings, google_api_key=""),
+        dataclasses.replace(settings, google_api_key=""),
     )
     engine = create_engine(f"sqlite:///{(tmp_path / 'j2.db').as_posix()}")
     journal = StepJournal(engine)
