@@ -1,0 +1,253 @@
+{
+  "arm": "B3F",
+  "k": 10,
+  "sensitivity": 0.0,
+  "sensitivity_ci": [
+    0.0,
+    0.0
+  ],
+  "twd": 0.0,
+  "twd_ci": [
+    0.0,
+    0.0
+  ],
+  "lead_time_median_days": 0.0,
+  "lead_time_iqr_days": [
+    0.0,
+    0.0
+  ],
+  "precision_at_k_lower_bound": 0.0,
+  "false_alarms": 16,
+  "tests_executed_total": 153,
+  "tests_per_dossier": 3.825,
+  "auprc_lower_bound": 0.0,
+  "cost_per_dossier_usd": 0.002018,
+  "cost_per_replay_usd": 0.013455,
+  "total_cost_usd": 0.080728,
+  "latency_per_replay_s": 248.0034,
+  "latency_p50_s": 311.7307,
+  "latency_p95_s": 440.1748,
+  "verifier_rejections": 54,
+  "verifier_rejection_rate": 0.551,
+  "n_replays": 6,
+  "n_dossiers": 40,
+  "already_labeled_count": 4,
+  "skeptic_failed_count": 0,
+  "advocate_failed_count": 0,
+  "judge_failed_count": 0,
+  "excluded_from_paired_count": 0,
+  "judge_failure_rate": 0.0,
+  "role_attempts": {
+    "advocate": 40,
+    "judge": 40,
+    "label": 44,
+    "literature": 44,
+    "mechanism": 44,
+    "skeptic": 40,
+    "triage": 6
+  },
+  "role_failures": {},
+  "role_failure_rates": {
+    "advocate": 0.0,
+    "judge": 0.0,
+    "label": 0.0,
+    "literature": 0.0,
+    "mechanism": 0.0,
+    "skeptic": 0.0,
+    "triage": 0.0
+  },
+  "timing_by_role_ms": {
+    "advocate": 430250,
+    "case_view": 1222,
+    "commitment_1": 0,
+    "commitment_2": 2,
+    "falsify_skeptic_1": 872,
+    "falsify_skeptic_2": 548,
+    "falsify_skeptic_3": 84,
+    "judge": 597622,
+    "label": 5,
+    "literature": 560,
+    "mechanism": 899,
+    "signal_miner": 2333,
+    "skeptic": 443110,
+    "triage": 188
+  },
+  "binding_predictions": {
+    "commitments_total": 66,
+    "failed_count": 6,
+    "survived_count": 9,
+    "not_evaluable_count": 51,
+    "override_attempt_count": 5,
+    "commitment_failure_rate": {
+      "rate": 0.4,
+      "numerator": 6,
+      "denominator": 15,
+      "ci_95": [
+        0.2857,
+        0.5
+      ]
+    },
+    "override_rate": {
+      "rate": 1.0,
+      "numerator": 5,
+      "denominator": 5,
+      "ci_95": [
+        1.0,
+        1.0
+      ]
+    },
+    "verdicts_changed_by_enforcement": {
+      "rate": 0.125,
+      "numerator": 5,
+      "denominator": 40,
+      "ci_95": [
+        0.05,
+        0.2
+      ]
+    },
+    "false_alarms_removed": null,
+    "true_signals_lost": null
+  },
+  "arm_valid": true,
+  "invalid_reason": null,
+  "probe_known": {
+    "n_positives": 0,
+    "detected": 0,
+    "sensitivity": 0.0,
+    "sensitivity_ci": [
+      0.0,
+      0.0
+    ],
+    "lead_time_median_days": 0.0,
+    "lead_time_iqr_days": [
+      0.0,
+      0.0
+    ]
+  },
+  "probe_unknown": {
+    "n_positives": 0,
+    "detected": 0,
+    "sensitivity": 0.0,
+    "sensitivity_ci": [
+      0.0,
+      0.0
+    ],
+    "lead_time_median_days": 0.0,
+    "lead_time_iqr_days": [
+      0.0,
+      0.0
+    ]
+  },
+  "judge_cutoff_date": "2025-01-31",
+  "pre_cutoff": {
+    "n_positives": 0,
+    "detected": 0,
+    "sensitivity": 0.0,
+    "sensitivity_ci": [
+      0.0,
+      0.0
+    ],
+    "lead_time_median_days": 0.0,
+    "lead_time_iqr_days": [
+      0.0,
+      0.0
+    ]
+  },
+  "post_cutoff": {
+    "n_positives": 0,
+    "detected": 0,
+    "sensitivity": 0.0,
+    "sensitivity_ci": [
+      0.0,
+      0.0
+    ],
+    "lead_time_median_days": 0.0,
+    "lead_time_iqr_days": [
+      0.0,
+      0.0
+    ]
+  },
+  "per_drug_sensitivity": [],
+  "per_drug_twd": [],
+  "per_drug_metrics": {
+    "DINUTUXIMAB": {
+      "sensitivity": 0.0,
+      "false_alarms": 0.0,
+      "tests_per_dossier": 0.0,
+      "cost_per_dossier_usd": 0.0
+    },
+    "PANOBINOSTAT LACTATE": {
+      "sensitivity": 0.0,
+      "false_alarms": 13.0,
+      "tests_per_dossier": 4.15,
+      "cost_per_dossier_usd": 0.0017403500000000003
+    },
+    "PARATHYROID HORMONE": {
+      "sensitivity": 0.0,
+      "false_alarms": 3.0,
+      "tests_per_dossier": 3.5,
+      "cost_per_dossier_usd": 0.00229605
+    }
+  },
+  "run_ids": [
+    "eval_5e005b5500d521c5d0511847",
+    "eval_4a025f9daeda7a3cddeb1707",
+    "eval_4812f7f4e8cdd3db0ad3daae",
+    "eval_c0801b9f996676b3c30507b8",
+    "eval_c00ee930561593d51305bc48",
+    "eval_110c2f357192d4d256013170"
+  ],
+  "partial_replay_count": 0,
+  "partial_replays": [],
+  "replay_statuses": [
+    {
+      "run_id": "eval_5e005b5500d521c5d0511847",
+      "drug": "DINUTUXIMAB",
+      "as_of": "2016-03-31",
+      "status": "completed",
+      "partial_reason": null,
+      "errors": []
+    },
+    {
+      "run_id": "eval_4a025f9daeda7a3cddeb1707",
+      "drug": "DINUTUXIMAB",
+      "as_of": "2016-06-30",
+      "status": "completed",
+      "partial_reason": null,
+      "errors": []
+    },
+    {
+      "run_id": "eval_4812f7f4e8cdd3db0ad3daae",
+      "drug": "PANOBINOSTAT LACTATE",
+      "as_of": "2016-03-31",
+      "status": "completed",
+      "partial_reason": null,
+      "errors": []
+    },
+    {
+      "run_id": "eval_c0801b9f996676b3c30507b8",
+      "drug": "PANOBINOSTAT LACTATE",
+      "as_of": "2016-06-30",
+      "status": "completed",
+      "partial_reason": null,
+      "errors": []
+    },
+    {
+      "run_id": "eval_c00ee930561593d51305bc48",
+      "drug": "PARATHYROID HORMONE",
+      "as_of": "2016-03-31",
+      "status": "completed",
+      "partial_reason": null,
+      "errors": []
+    },
+    {
+      "run_id": "eval_110c2f357192d4d256013170",
+      "drug": "PARATHYROID HORMONE",
+      "as_of": "2016-06-30",
+      "status": "completed",
+      "partial_reason": null,
+      "errors": []
+    }
+  ],
+  "status": "completed"
+}

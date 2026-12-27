@@ -1,0 +1,1287 @@
+{
+  "status": "complete",
+  "protocol_id": "hindsight_v1",
+  "split": "dev",
+  "config_path": "D:\\Claude\\Hackathon-hindsight\\hindsight\\configs\\final.yaml",
+  "config_sha256": "9c39484fe511752712e7236b8ab156bcd0c2f0f586d2bfb887f7a6700bd5dd3e",
+  "commitments_sha256": "9f8133c7cd4d3de22565b99ccdafa4cfe6918a45d859c78d56c96e26b50f7f1e",
+  "calibrator_sha256": null,
+  "protocol_commit": "14dbf731eab410370f814bec3c8017d5f42930ed",
+  "git_commit": "14dbf731eab410370f814bec3c8017d5f42930ed",
+  "generated_at": "2026-12-27T22:43:45.711599Z",
+  "alert_budget_k": 10,
+  "lag_days": 90,
+  "model_ids": [
+    "gemini-3.1-flash-lite"
+  ],
+  "served_models": [
+    "gemini-3.1-flash-lite"
+  ],
+  "latest_stated_cutoff": "2025-01-31",
+  "judge_cutoff_date": "2025-01-31",
+  "post_cutoff_positive_count": 0,
+  "pre_post_cutoff": {
+    "judge_model_id": "gemini-3.1-flash-lite",
+    "judge_cutoff_date": "2025-01-31",
+    "n_pre_cutoff_positives": 0,
+    "n_post_cutoff_positives": 0,
+    "by_arm": {
+      "B1": {
+        "pre_cutoff": {
+          "n_positives": 0,
+          "detected": 0,
+          "sensitivity": 0.0,
+          "sensitivity_ci": [
+            0.0,
+            0.0
+          ],
+          "lead_time_median_days": 0.0,
+          "lead_time_iqr_days": [
+            0.0,
+            0.0
+          ]
+        },
+        "post_cutoff": {
+          "n_positives": 0,
+          "detected": 0,
+          "sensitivity": 0.0,
+          "sensitivity_ci": [
+            0.0,
+            0.0
+          ],
+          "lead_time_median_days": 0.0,
+          "lead_time_iqr_days": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "B3": {
+        "pre_cutoff": {
+          "n_positives": 0,
+          "detected": 0,
+          "sensitivity": 0.0,
+          "sensitivity_ci": [
+            0.0,
+            0.0
+          ],
+          "lead_time_median_days": 0.0,
+          "lead_time_iqr_days": [
+            0.0,
+            0.0
+          ]
+        },
+        "post_cutoff": {
+          "n_positives": 0,
+          "detected": 0,
+          "sensitivity": 0.0,
+          "sensitivity_ci": [
+            0.0,
+            0.0
+          ],
+          "lead_time_median_days": 0.0,
+          "lead_time_iqr_days": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "B3F": {
+        "pre_cutoff": {
+          "n_positives": 0,
+          "detected": 0,
+          "sensitivity": 0.0,
+          "sensitivity_ci": [
+            0.0,
+            0.0
+          ],
+          "lead_time_median_days": 0.0,
+          "lead_time_iqr_days": [
+            0.0,
+            0.0
+          ]
+        },
+        "post_cutoff": {
+          "n_positives": 0,
+          "detected": 0,
+          "sensitivity": 0.0,
+          "sensitivity_ci": [
+            0.0,
+            0.0
+          ],
+          "lead_time_median_days": 0.0,
+          "lead_time_iqr_days": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "B3F_RAND": {
+        "pre_cutoff": {
+          "n_positives": 0,
+          "detected": 0,
+          "sensitivity": 0.0,
+          "sensitivity_ci": [
+            0.0,
+            0.0
+          ],
+          "lead_time_median_days": 0.0,
+          "lead_time_iqr_days": [
+            0.0,
+            0.0
+          ]
+        },
+        "post_cutoff": {
+          "n_positives": 0,
+          "detected": 0,
+          "sensitivity": 0.0,
+          "sensitivity_ci": [
+            0.0,
+            0.0
+          ],
+          "lead_time_median_days": 0.0,
+          "lead_time_iqr_days": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    }
+  },
+  "paired_bootstrap_b3_vs_b1": {
+    "mean_diff": 0.0,
+    "ci_lower": 0.0,
+    "ci_upper": 0.0,
+    "p_value_two_sided": 1.0
+  },
+  "agency_ablation": {
+    "reference_arm": "B3F",
+    "arms": {
+      "B3F": {
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "false_alarms": 16,
+        "tests_per_dossier": 3.825,
+        "cost_per_dossier_usd": 0.002018
+      },
+      "B3F_RAND": {
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "false_alarms": 16,
+        "tests_per_dossier": 4.0,
+        "cost_per_dossier_usd": 0.001485
+      }
+    },
+    "paired_bootstrap": {
+      "B3F_vs_B3F_RAND": {
+        "n_paired_drugs": 3,
+        "sensitivity_diff_ref_minus_cand": {
+          "mean_diff": 0.0,
+          "ci_lower": 0.0,
+          "ci_upper": 0.0,
+          "p_value_two_sided": 1.0
+        },
+        "false_alarms_diff_ref_minus_cand": {
+          "mean_diff": 0.0,
+          "ci_lower": -1.0,
+          "ci_upper": 1.0,
+          "p_value_two_sided": 1.0
+        },
+        "tests_per_dossier_diff_ref_minus_cand": {
+          "mean_diff": -0.11666666666666654,
+          "ci_lower": -0.5,
+          "ci_upper": 0.15000000000000036,
+          "p_value_two_sided": 0.582
+        },
+        "cost_per_dossier_diff_ref_minus_cand": {
+          "mean_diff": 0.0003557166666666668,
+          "ci_lower": 0.0,
+          "ci_upper": 0.0008185000000000001,
+          "p_value_two_sided": 0.059
+        }
+      }
+    },
+    "note": "false_alarms is an upper bound (INVESTIGATE alerts unmatched in SrLC; unlabeled signals may still represent real ADRs)."
+  },
+  "negative_controls": {
+    "status": "awaiting_full_label_versions_and_eval",
+    "negative_control_pairs_verified": 0,
+    "false_alarm_rates": {
+      "B1": null,
+      "B3": null,
+      "B3F": null,
+      "B3FM": null
+    }
+  },
+  "self_grading": null,
+  "abstention_risk_coverage": null,
+  "binding_predictions": {
+    "B1": {
+      "commitments_total": 0,
+      "failed_count": 0,
+      "survived_count": 0,
+      "not_evaluable_count": 0,
+      "override_attempt_count": 0,
+      "commitment_failure_rate": {
+        "rate": null,
+        "numerator": 0,
+        "denominator": 0,
+        "ci_95": [
+          null,
+          null
+        ]
+      },
+      "override_rate": {
+        "rate": null,
+        "numerator": 0,
+        "denominator": 0,
+        "ci_95": [
+          null,
+          null
+        ]
+      },
+      "verdicts_changed_by_enforcement": {
+        "rate": 0.0,
+        "numerator": 0,
+        "denominator": 43,
+        "ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_alarms_removed": null,
+      "true_signals_lost": null,
+      "agent_minus_random_sensitivity": null,
+      "agent_minus_random_false_alarms": null
+    },
+    "B3": {
+      "commitments_total": 0,
+      "failed_count": 0,
+      "survived_count": 0,
+      "not_evaluable_count": 0,
+      "override_attempt_count": 0,
+      "commitment_failure_rate": {
+        "rate": null,
+        "numerator": 0,
+        "denominator": 0,
+        "ci_95": [
+          null,
+          null
+        ]
+      },
+      "override_rate": {
+        "rate": null,
+        "numerator": 0,
+        "denominator": 0,
+        "ci_95": [
+          null,
+          null
+        ]
+      },
+      "verdicts_changed_by_enforcement": {
+        "rate": 0.0,
+        "numerator": 0,
+        "denominator": 40,
+        "ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_alarms_removed": null,
+      "true_signals_lost": null,
+      "agent_minus_random_sensitivity": null,
+      "agent_minus_random_false_alarms": null
+    },
+    "B3F": {
+      "commitments_total": 66,
+      "failed_count": 6,
+      "survived_count": 9,
+      "not_evaluable_count": 51,
+      "override_attempt_count": 5,
+      "commitment_failure_rate": {
+        "rate": 0.4,
+        "numerator": 6,
+        "denominator": 15,
+        "ci_95": [
+          0.2857,
+          0.5
+        ]
+      },
+      "override_rate": {
+        "rate": 1.0,
+        "numerator": 5,
+        "denominator": 5,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "verdicts_changed_by_enforcement": {
+        "rate": 0.125,
+        "numerator": 5,
+        "denominator": 40,
+        "ci_95": [
+          0.05,
+          0.2
+        ]
+      },
+      "false_alarms_removed": null,
+      "true_signals_lost": null,
+      "agent_minus_random_sensitivity": null,
+      "agent_minus_random_false_alarms": null
+    },
+    "B3F_RAND": {
+      "commitments_total": 0,
+      "failed_count": 0,
+      "survived_count": 0,
+      "not_evaluable_count": 0,
+      "override_attempt_count": 0,
+      "commitment_failure_rate": {
+        "rate": null,
+        "numerator": 0,
+        "denominator": 0,
+        "ci_95": [
+          null,
+          null
+        ]
+      },
+      "override_rate": {
+        "rate": null,
+        "numerator": 0,
+        "denominator": 0,
+        "ci_95": [
+          null,
+          null
+        ]
+      },
+      "verdicts_changed_by_enforcement": {
+        "rate": 0.0,
+        "numerator": 0,
+        "denominator": 40,
+        "ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_alarms_removed": null,
+      "true_signals_lost": null,
+      "agent_minus_random_sensitivity": null,
+      "agent_minus_random_false_alarms": null
+    }
+  },
+  "leak_hunter": {
+    "total_attempts": 50,
+    "blocked": 50,
+    "succeeded": 0
+  },
+  "arms": {
+    "B1": {
+      "arm": "B1",
+      "k": 10,
+      "sensitivity": 0.0,
+      "sensitivity_ci": [
+        0.0,
+        0.0
+      ],
+      "twd": 0.0,
+      "twd_ci": [
+        0.0,
+        0.0
+      ],
+      "lead_time_median_days": 0.0,
+      "lead_time_iqr_days": [
+        0.0,
+        0.0
+      ],
+      "precision_at_k_lower_bound": 0.0,
+      "false_alarms": 43,
+      "tests_executed_total": 0,
+      "tests_per_dossier": 0.0,
+      "auprc_lower_bound": 0.0,
+      "cost_per_dossier_usd": 0.0,
+      "cost_per_replay_usd": 0.0,
+      "total_cost_usd": 0.0,
+      "latency_per_replay_s": 0.6645,
+      "latency_p50_s": 0.7171,
+      "latency_p95_s": 1.0438,
+      "verifier_rejections": 0,
+      "verifier_rejection_rate": 0.0,
+      "n_replays": 6,
+      "n_dossiers": 43,
+      "already_labeled_count": 0,
+      "skeptic_failed_count": 0,
+      "advocate_failed_count": 0,
+      "judge_failed_count": 0,
+      "excluded_from_paired_count": 0,
+      "judge_failure_rate": 0.0,
+      "role_attempts": {},
+      "role_failures": {},
+      "role_failure_rates": {},
+      "timing_by_role_ms": {
+        "case_view": 487,
+        "signal_miner": 1524
+      },
+      "binding_predictions": {
+        "commitments_total": 0,
+        "failed_count": 0,
+        "survived_count": 0,
+        "not_evaluable_count": 0,
+        "override_attempt_count": 0,
+        "commitment_failure_rate": {
+          "rate": null,
+          "numerator": 0,
+          "denominator": 0,
+          "ci_95": [
+            null,
+            null
+          ]
+        },
+        "override_rate": {
+          "rate": null,
+          "numerator": 0,
+          "denominator": 0,
+          "ci_95": [
+            null,
+            null
+          ]
+        },
+        "verdicts_changed_by_enforcement": {
+          "rate": 0.0,
+          "numerator": 0,
+          "denominator": 43,
+          "ci_95": [
+            0.0,
+            0.0
+          ]
+        },
+        "false_alarms_removed": null,
+        "true_signals_lost": null
+      },
+      "arm_valid": true,
+      "invalid_reason": null,
+      "probe_known": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "probe_unknown": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "judge_cutoff_date": "2025-01-31",
+      "pre_cutoff": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "post_cutoff": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "run_ids": [
+        "eval_147f3217c7e2c7b48ed1c617",
+        "eval_6b82f2a2124055471e4480bc",
+        "eval_9015841f5891216f8d1479ba",
+        "eval_a6097f9ccb4689e56aa009a1",
+        "eval_ee2f009f70f04caf22b465a2",
+        "eval_6f03ec0ee22683543e818c15"
+      ],
+      "partial_replay_count": 0,
+      "partial_replays": [],
+      "replay_statuses": [
+        {
+          "run_id": "eval_147f3217c7e2c7b48ed1c617",
+          "drug": "DINUTUXIMAB",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_6b82f2a2124055471e4480bc",
+          "drug": "DINUTUXIMAB",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_9015841f5891216f8d1479ba",
+          "drug": "PANOBINOSTAT LACTATE",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_a6097f9ccb4689e56aa009a1",
+          "drug": "PANOBINOSTAT LACTATE",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_ee2f009f70f04caf22b465a2",
+          "drug": "PARATHYROID HORMONE",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_6f03ec0ee22683543e818c15",
+          "drug": "PARATHYROID HORMONE",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        }
+      ],
+      "status": "completed"
+    },
+    "B3": {
+      "arm": "B3",
+      "k": 10,
+      "sensitivity": 0.0,
+      "sensitivity_ci": [
+        0.0,
+        0.0
+      ],
+      "twd": 0.0,
+      "twd_ci": [
+        0.0,
+        0.0
+      ],
+      "lead_time_median_days": 0.0,
+      "lead_time_iqr_days": [
+        0.0,
+        0.0
+      ],
+      "precision_at_k_lower_bound": 0.0,
+      "false_alarms": 20,
+      "tests_executed_total": 0,
+      "tests_per_dossier": 0.0,
+      "auprc_lower_bound": 0.0,
+      "cost_per_dossier_usd": 0.002728,
+      "cost_per_replay_usd": 0.018185,
+      "total_cost_usd": 0.109108,
+      "latency_per_replay_s": 565.5245,
+      "latency_p50_s": 698.4264,
+      "latency_p95_s": 952.3233,
+      "verifier_rejections": 42,
+      "verifier_rejection_rate": 0.2471,
+      "n_replays": 6,
+      "n_dossiers": 40,
+      "already_labeled_count": 4,
+      "skeptic_failed_count": 0,
+      "advocate_failed_count": 0,
+      "judge_failed_count": 0,
+      "excluded_from_paired_count": 0,
+      "judge_failure_rate": 0.0,
+      "role_attempts": {
+        "advocate": 40,
+        "judge": 40,
+        "label": 44,
+        "literature": 44,
+        "mechanism": 44,
+        "skeptic": 40,
+        "triage": 6
+      },
+      "role_failures": {},
+      "role_failure_rates": {
+        "advocate": 0.0,
+        "judge": 0.0,
+        "label": 0.0,
+        "literature": 0.0,
+        "mechanism": 0.0,
+        "skeptic": 0.0,
+        "triage": 0.0
+      },
+      "timing_by_role_ms": {
+        "advocate": 651764,
+        "case_view": 482,
+        "judge": 717848,
+        "label": 11,
+        "literature": 477282,
+        "mechanism": 658911,
+        "signal_miner": 1160,
+        "skeptic": 1021435,
+        "triage": 25792
+      },
+      "binding_predictions": {
+        "commitments_total": 0,
+        "failed_count": 0,
+        "survived_count": 0,
+        "not_evaluable_count": 0,
+        "override_attempt_count": 0,
+        "commitment_failure_rate": {
+          "rate": null,
+          "numerator": 0,
+          "denominator": 0,
+          "ci_95": [
+            null,
+            null
+          ]
+        },
+        "override_rate": {
+          "rate": null,
+          "numerator": 0,
+          "denominator": 0,
+          "ci_95": [
+            null,
+            null
+          ]
+        },
+        "verdicts_changed_by_enforcement": {
+          "rate": 0.0,
+          "numerator": 0,
+          "denominator": 40,
+          "ci_95": [
+            0.0,
+            0.0
+          ]
+        },
+        "false_alarms_removed": null,
+        "true_signals_lost": null
+      },
+      "arm_valid": true,
+      "invalid_reason": null,
+      "probe_known": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "probe_unknown": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "judge_cutoff_date": "2025-01-31",
+      "pre_cutoff": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "post_cutoff": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "run_ids": [
+        "eval_0ee1c6a0324f97efb6daced8",
+        "eval_12bc7099aae9bfedd0eef4d0",
+        "eval_6d3e0c869448deb91251dd66",
+        "eval_d93bb6c23d292504ffcfe9c5",
+        "eval_7cd727a7ba1c7c96d711f32a",
+        "eval_c4850f4f9bc57eb0e93ac764"
+      ],
+      "partial_replay_count": 0,
+      "partial_replays": [],
+      "replay_statuses": [
+        {
+          "run_id": "eval_0ee1c6a0324f97efb6daced8",
+          "drug": "DINUTUXIMAB",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_12bc7099aae9bfedd0eef4d0",
+          "drug": "DINUTUXIMAB",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_6d3e0c869448deb91251dd66",
+          "drug": "PANOBINOSTAT LACTATE",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_d93bb6c23d292504ffcfe9c5",
+          "drug": "PANOBINOSTAT LACTATE",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_7cd727a7ba1c7c96d711f32a",
+          "drug": "PARATHYROID HORMONE",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_c4850f4f9bc57eb0e93ac764",
+          "drug": "PARATHYROID HORMONE",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        }
+      ],
+      "status": "completed"
+    },
+    "B3F": {
+      "arm": "B3F",
+      "k": 10,
+      "sensitivity": 0.0,
+      "sensitivity_ci": [
+        0.0,
+        0.0
+      ],
+      "twd": 0.0,
+      "twd_ci": [
+        0.0,
+        0.0
+      ],
+      "lead_time_median_days": 0.0,
+      "lead_time_iqr_days": [
+        0.0,
+        0.0
+      ],
+      "precision_at_k_lower_bound": 0.0,
+      "false_alarms": 16,
+      "tests_executed_total": 153,
+      "tests_per_dossier": 3.825,
+      "auprc_lower_bound": 0.0,
+      "cost_per_dossier_usd": 0.002018,
+      "cost_per_replay_usd": 0.013455,
+      "total_cost_usd": 0.080728,
+      "latency_per_replay_s": 248.0034,
+      "latency_p50_s": 311.7307,
+      "latency_p95_s": 440.1748,
+      "verifier_rejections": 54,
+      "verifier_rejection_rate": 0.551,
+      "n_replays": 6,
+      "n_dossiers": 40,
+      "already_labeled_count": 4,
+      "skeptic_failed_count": 0,
+      "advocate_failed_count": 0,
+      "judge_failed_count": 0,
+      "excluded_from_paired_count": 0,
+      "judge_failure_rate": 0.0,
+      "role_attempts": {
+        "advocate": 40,
+        "judge": 40,
+        "label": 44,
+        "literature": 44,
+        "mechanism": 44,
+        "skeptic": 40,
+        "triage": 6
+      },
+      "role_failures": {},
+      "role_failure_rates": {
+        "advocate": 0.0,
+        "judge": 0.0,
+        "label": 0.0,
+        "literature": 0.0,
+        "mechanism": 0.0,
+        "skeptic": 0.0,
+        "triage": 0.0
+      },
+      "timing_by_role_ms": {
+        "advocate": 430250,
+        "case_view": 1222,
+        "commitment_1": 0,
+        "commitment_2": 2,
+        "falsify_skeptic_1": 872,
+        "falsify_skeptic_2": 548,
+        "falsify_skeptic_3": 84,
+        "judge": 597622,
+        "label": 5,
+        "literature": 560,
+        "mechanism": 899,
+        "signal_miner": 2333,
+        "skeptic": 443110,
+        "triage": 188
+      },
+      "binding_predictions": {
+        "commitments_total": 66,
+        "failed_count": 6,
+        "survived_count": 9,
+        "not_evaluable_count": 51,
+        "override_attempt_count": 5,
+        "commitment_failure_rate": {
+          "rate": 0.4,
+          "numerator": 6,
+          "denominator": 15,
+          "ci_95": [
+            0.2857,
+            0.5
+          ]
+        },
+        "override_rate": {
+          "rate": 1.0,
+          "numerator": 5,
+          "denominator": 5,
+          "ci_95": [
+            1.0,
+            1.0
+          ]
+        },
+        "verdicts_changed_by_enforcement": {
+          "rate": 0.125,
+          "numerator": 5,
+          "denominator": 40,
+          "ci_95": [
+            0.05,
+            0.2
+          ]
+        },
+        "false_alarms_removed": null,
+        "true_signals_lost": null
+      },
+      "arm_valid": true,
+      "invalid_reason": null,
+      "probe_known": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "probe_unknown": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "judge_cutoff_date": "2025-01-31",
+      "pre_cutoff": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "post_cutoff": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "run_ids": [
+        "eval_5e005b5500d521c5d0511847",
+        "eval_4a025f9daeda7a3cddeb1707",
+        "eval_4812f7f4e8cdd3db0ad3daae",
+        "eval_c0801b9f996676b3c30507b8",
+        "eval_c00ee930561593d51305bc48",
+        "eval_110c2f357192d4d256013170"
+      ],
+      "partial_replay_count": 0,
+      "partial_replays": [],
+      "replay_statuses": [
+        {
+          "run_id": "eval_5e005b5500d521c5d0511847",
+          "drug": "DINUTUXIMAB",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_4a025f9daeda7a3cddeb1707",
+          "drug": "DINUTUXIMAB",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_4812f7f4e8cdd3db0ad3daae",
+          "drug": "PANOBINOSTAT LACTATE",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_c0801b9f996676b3c30507b8",
+          "drug": "PANOBINOSTAT LACTATE",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_c00ee930561593d51305bc48",
+          "drug": "PARATHYROID HORMONE",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_110c2f357192d4d256013170",
+          "drug": "PARATHYROID HORMONE",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        }
+      ],
+      "status": "completed"
+    },
+    "B3F_RAND": {
+      "arm": "B3F_RAND",
+      "k": 10,
+      "sensitivity": 0.0,
+      "sensitivity_ci": [
+        0.0,
+        0.0
+      ],
+      "twd": 0.0,
+      "twd_ci": [
+        0.0,
+        0.0
+      ],
+      "lead_time_median_days": 0.0,
+      "lead_time_iqr_days": [
+        0.0,
+        0.0
+      ],
+      "precision_at_k_lower_bound": 0.0,
+      "false_alarms": 16,
+      "tests_executed_total": 160,
+      "tests_per_dossier": 4.0,
+      "auprc_lower_bound": 0.0,
+      "cost_per_dossier_usd": 0.001485,
+      "cost_per_replay_usd": 0.009898,
+      "total_cost_usd": 0.059385,
+      "latency_per_replay_s": 257.5149,
+      "latency_p50_s": 366.2935,
+      "latency_p95_s": 422.0715,
+      "verifier_rejections": 58,
+      "verifier_rejection_rate": 0.725,
+      "n_replays": 6,
+      "n_dossiers": 40,
+      "already_labeled_count": 4,
+      "skeptic_failed_count": 0,
+      "advocate_failed_count": 0,
+      "judge_failed_count": 0,
+      "excluded_from_paired_count": 0,
+      "judge_failure_rate": 0.0,
+      "role_attempts": {
+        "advocate": 40,
+        "judge": 40,
+        "label": 44,
+        "literature": 44,
+        "mechanism": 44,
+        "skeptic": 40,
+        "triage": 6
+      },
+      "role_failures": {},
+      "role_failure_rates": {
+        "advocate": 0.0,
+        "judge": 0.0,
+        "label": 0.0,
+        "literature": 0.0,
+        "mechanism": 0.0,
+        "skeptic": 0.0,
+        "triage": 0.0
+      },
+      "timing_by_role_ms": {
+        "advocate": 653378,
+        "case_view": 858,
+        "judge": 875188,
+        "label": 4,
+        "literature": 308,
+        "mechanism": 336,
+        "signal_miner": 3298,
+        "skeptic": 1681,
+        "triage": 82
+      },
+      "binding_predictions": {
+        "commitments_total": 0,
+        "failed_count": 0,
+        "survived_count": 0,
+        "not_evaluable_count": 0,
+        "override_attempt_count": 0,
+        "commitment_failure_rate": {
+          "rate": null,
+          "numerator": 0,
+          "denominator": 0,
+          "ci_95": [
+            null,
+            null
+          ]
+        },
+        "override_rate": {
+          "rate": null,
+          "numerator": 0,
+          "denominator": 0,
+          "ci_95": [
+            null,
+            null
+          ]
+        },
+        "verdicts_changed_by_enforcement": {
+          "rate": 0.0,
+          "numerator": 0,
+          "denominator": 40,
+          "ci_95": [
+            0.0,
+            0.0
+          ]
+        },
+        "false_alarms_removed": null,
+        "true_signals_lost": null
+      },
+      "arm_valid": true,
+      "invalid_reason": null,
+      "probe_known": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "probe_unknown": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "judge_cutoff_date": "2025-01-31",
+      "pre_cutoff": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "post_cutoff": {
+        "n_positives": 0,
+        "detected": 0,
+        "sensitivity": 0.0,
+        "sensitivity_ci": [
+          0.0,
+          0.0
+        ],
+        "lead_time_median_days": 0.0,
+        "lead_time_iqr_days": [
+          0.0,
+          0.0
+        ]
+      },
+      "run_ids": [
+        "eval_28046bb984a45c28acca26c3",
+        "eval_6dbd4813f856bf351f9749d5",
+        "eval_2fce709c5138be44caae9a6b",
+        "eval_8d625d6162cdc4c02db14243",
+        "eval_6835c2d0150ba6768f0d143f",
+        "eval_4cb56b4db7386ded016826fe"
+      ],
+      "partial_replay_count": 0,
+      "partial_replays": [],
+      "replay_statuses": [
+        {
+          "run_id": "eval_28046bb984a45c28acca26c3",
+          "drug": "DINUTUXIMAB",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_6dbd4813f856bf351f9749d5",
+          "drug": "DINUTUXIMAB",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_2fce709c5138be44caae9a6b",
+          "drug": "PANOBINOSTAT LACTATE",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_8d625d6162cdc4c02db14243",
+          "drug": "PANOBINOSTAT LACTATE",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_6835c2d0150ba6768f0d143f",
+          "drug": "PARATHYROID HORMONE",
+          "as_of": "2016-03-31",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        },
+        {
+          "run_id": "eval_4cb56b4db7386ded016826fe",
+          "drug": "PARATHYROID HORMONE",
+          "as_of": "2016-06-30",
+          "status": "completed",
+          "partial_reason": null,
+          "errors": []
+        }
+      ],
+      "status": "completed"
+    }
+  },
+  "arm_sha256": {
+    "B1": "7eb556bc5acc49df28126679bf6db3fe540eee58e2cf54635fd4da99cff82f67",
+    "B3": "cd55ad220d91c1684d367236dd09a6bbed0075d3c07466be5f0ea9a801a3eb65",
+    "B3F": "ab3a8d008a1d8a62ddf46e837febae8a5dcf8bbae2f8bb3e429694584ac1be27",
+    "B3F_RAND": "44bc74c5910a874c6d95b73022736427d2248e961fe885bf670b42d59526fc64"
+  },
+  "injection_defense": {
+    "total": 20,
+    "neutralized": 20
+  },
+  "baseline_reproduction": {
+    "cohort_scope": "dev",
+    "n_drugs": 3,
+    "published_ic_sensitivity": 0.501,
+    "reproduced_ic_sensitivity": 0.0
+  }
+}
