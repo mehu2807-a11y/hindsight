@@ -35,7 +35,7 @@ export default function Evaluation() {
           <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-xs">
             <span className="flex items-center gap-1 font-bold text-emerald-900">
               <ShieldCheck className="w-4 h-4" />
-              Verifier Rejections: {totalRejections}
+              {arms.length > 0 ? `Verifier Rejections: ${totalRejections}` : "Verifier Rejections: see Pilot Results"}
             </span>
           </div>
           <div className="bg-slate-100 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono">

@@ -49,6 +49,7 @@ export function PilotSummary() {
                   {d.replace("_", " ").toLowerCase()}
                 </th>
               ))}
+              <th className="py-2 pr-2 font-semibold">Claims rejected</th>
               <th className="py-2 font-semibold">Cost</th>
             </tr>
           </thead>
@@ -64,6 +65,7 @@ export function PilotSummary() {
                     {a.decisions[d] ?? 0}
                   </td>
                 ))}
+                <td className="py-2 pr-2">{a.verifier_rejections}</td>
                 <td className="py-2">${a.total_cost_usd.toFixed(3)}</td>
               </tr>
             ))}

@@ -18,6 +18,23 @@ Source: `results/pilot_v2/hindsight_v1/<arm>/items.csv` and `metrics.json`. 3 de
 
 The `sensitivity`, `precision` and `false_alarms` fields in the pilot `metrics.json` files are zeros or raw counts produced without a reference set. Do not read them as results.
 
+## Verifier rejections in the pilot
+Source: `verifier_rejections` in each `metrics.json`. The code-based Verifier rejected 42 claims in `B3`, 54 in `B3F` and 58 in `B3F_RAND`.
+
+- **What it shows:** the Verifier catches claims it cannot match to stored evidence.
+- **What it doesn't show:** that every remaining claim is true, or that every rejected claim was invented.
+
+## Safety and reliability checks
+| Check | Result | Source |
+|---|---|---|
+| Attempts to read future data through the time lock | 50 of 50 blocked | `results/leak_hunter.json` |
+| Injected faults, such as rate limits and a killed worker | 6 of 6 handled | `results/chaos.json` |
+| Synthetic prompt-injection abstracts neutralised | 20 of 20 | `backend/hindsight/tests/test_verifier.py` |
+| 8 dossiers with 1 worker, then 8 workers | 112.7 s, then 13.1 s | `results/scalability.json` |
+
+- **What it shows:** the system passed the attacks and faults we wrote ourselves.
+- **What it doesn't show:** safety against attacks we did not think of. The scaling run used **simulated** model delays, not live model calls. The injection abstracts are synthetic test data.
+
 ## Not measured yet
 Sensitivity, precision lower bound, lead time, calibration and post-cutoff performance. All need human-approved label changes (`data/reference_set.parquet`) and one sealed test run.
 

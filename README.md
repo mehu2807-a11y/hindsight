@@ -3,6 +3,8 @@
 [![CI](https://github.com/mehu2807-a11y/hindsight/actions/workflows/ci.yml/badge.svg)](https://github.com/mehu2807-a11y/hindsight/actions/workflows/ci.yml)
 [![Nightly Fresh Clone](https://github.com/mehu2807-a11y/hindsight/actions/workflows/nightly-fresh-clone.yml/badge.svg)](https://github.com/mehu2807-a11y/hindsight/actions/workflows/nightly-fresh-clone.yml)
 
+**180 backend tests** run in CI, including the time-lock property test.
+
 Would our AI agents have caught this drug's side effect before the FDA did?
 
 Hindsight replays pharmacovigilance history at any historical date under a strict **time lock**, investigates drug–event signals with a multi-agent team, and scores itself against FDA label changes that actually happened later.
