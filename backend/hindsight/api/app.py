@@ -14,7 +14,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from hindsight.api.deps import SlidingWindowRateLimiter, get_gateway, get_journal, resolve_path
+from hindsight.api.deps import (
+    SlidingWindowRateLimiter,
+    demo_snapshot_active,
+    get_gateway,
+    get_journal,
+    resolve_path,
+)
 from hindsight.api.pilot import load_pilot, pilot_signals_for_drug
 from hindsight.data.cohort.definitions import load_split, replay_dates
 from hindsight.data.umls.loader import get_umls_index
@@ -341,6 +347,9 @@ def timeline(
     ]
 
     # Fresh clones have no journal database; fall back to the committed pilot decisions.
+    # The single demo run is not mixed into the pilot timeline: it used different inputs.
+    if demo_snapshot_active():
+        drug_dossiers = []
     pilot_by_date = (
         {}
         if drug_dossiers
@@ -682,6 +691,7 @@ def list_dossiers(
     dropped_syn = len(items) - len(clean)
     return {
         "dossiers": clean,
+        "demo_snapshot": demo_snapshot_active(),
         "pagination": {"total": max(0, db_total - dropped_syn), "limit": limit, "offset": offset},
     }
 

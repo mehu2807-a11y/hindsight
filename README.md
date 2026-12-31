@@ -3,7 +3,7 @@
 [![CI](https://github.com/mehu2807-a11y/hindsight/actions/workflows/ci.yml/badge.svg)](https://github.com/mehu2807-a11y/hindsight/actions/workflows/ci.yml)
 [![Nightly Fresh Clone](https://github.com/mehu2807-a11y/hindsight/actions/workflows/nightly-fresh-clone.yml/badge.svg)](https://github.com/mehu2807-a11y/hindsight/actions/workflows/nightly-fresh-clone.yml)
 
-**180 backend tests** run in CI, including the time-lock property test.
+**181 backend tests** run in CI, including the time-lock property test.
 
 Would our AI agents have caught this drug's side effect before the FDA did?
 

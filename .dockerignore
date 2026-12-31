@@ -10,6 +10,7 @@
 **/.mypy_cache
 **/.ruff_cache
 **/*.db
+!data/demo/*.db
 **/*.db-shm
 **/*.db-wal
 **/*.duckdb*

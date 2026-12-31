@@ -8,7 +8,7 @@ import { GlossaryTip } from "../../components/GlossaryTip"
 
 export default function Dossiers() {
   const [decisionFilter, setDecisionFilter] = useState<string>("")
-  const { data, isLoading, error } = useQuery<{ dossiers: DossierItem[]; pagination: { total: number } }>({
+  const { data, isLoading, error } = useQuery<{ dossiers: DossierItem[]; demo_snapshot?: boolean; pagination: { total: number } }>({
     queryKey: ["dossiers", decisionFilter],
     queryFn: () =>
       apiFetch(`/dossiers?limit=100${decisionFilter ? `&decision=${encodeURIComponent(decisionFilter)}` : ""}`),
@@ -39,6 +39,14 @@ export default function Dossiers() {
           <option value="ALREADY_LABELED">ALREADY_LABELED</option>
         </select>
       </div>
+
+      {data?.demo_snapshot && (
+        <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-4">
+          One real run from 31 December 2026: panobinostat as of 2016-03-31, separate from the pilot. It found the
+          same 10 signals as the pilot, but only 5 got the same decision. It found no label or PubMed records, and none of
+          its binding tests could be evaluated. Treat it as a worked example, not proof of accuracy.
+        </p>
+      )}
 
       {isLoading ? (
         <p className="text-sm text-slate-600">Loading dossiers...</p>

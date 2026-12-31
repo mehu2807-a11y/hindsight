@@ -12,6 +12,8 @@
 
 **What we found so far:** In a development pilot with 3 drugs and 2 past dates, statistics alone marked 43 of 43 signals for investigation. The agents with binding tests marked 16 of 44, monitored 17, dismissed 7 and found 4 already on the label. This describes behaviour, not accuracy.
 
+A separate live run on 2026-12-31 produced 10 full case files for one drug, with no failed steps, for about $0.03. It found the same 10 signals as the pilot, but only 5 got the same decision, so decisions are not yet stable. None of its binding tests could be evaluated.
+
 **Engineering checks:** The time lock blocked 50 of 50 attempts to read future data. The system handled 6 of 6 injected faults, including a killed worker. In the pilot, the verifier rejected 54 claims from the agents with binding tests. With simulated model delays, 8 workers finished in 13.1 seconds what took one worker 112.7.
 
 **Sealed predictions:** We sealed predictions on 2026-12-25 with SHA-256 `36b23145fcef21d9f346f8aff79ea5dfc8ebd691536074cd22a0933ab7eac9b7`. Sealed predictions cannot be evaluated yet.

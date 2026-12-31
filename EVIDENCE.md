@@ -24,6 +24,14 @@ Source: `verifier_rejections` in each `metrics.json`. The code-based Verifier re
 - **What it shows:** the Verifier catches claims it cannot match to stored evidence.
 - **What it doesn't show:** that every remaining claim is true, or that every rejected claim was invented.
 
+## One live run with full case files
+Source: `data/demo/`. Panobinostat as of 2016-03-31, setup `B3F`, `gemini-3.1-flash-lite`, run on 2026-12-31. It produced 10 dossiers in about 2.5 minutes for $0.027, with no failed agent steps.
+
+- **What it shows:** the full agent pipeline works end to end, and every step can be inspected.
+- **What it doesn't show:** accuracy or stability. It found the same 10 signals as the pilot with near-identical report counts, but only 5 got the same decision.
+- **Known limits:** none of its binding tests could be evaluated, so none changed a verdict. It found no label or PubMed records, so label status is unknown in every dossier. The name "panobinostat" was added by hand because the UMLS drug-name index was unavailable. An earlier run that day without that name was discarded, because it treated the drug as its own co-suspect. Some agent arguments lean on the model's general knowledge, such as "known class effect", which is a memorisation risk.
+- **Wording note:** the stored text of these dossiers says "future-dated items dropped: 3". Those 3 were removed by an artefact filter, not for being future-dated. Newer runs use corrected wording.
+
 ## Safety and reliability checks
 | Check | Result | Source |
 |---|---|---|

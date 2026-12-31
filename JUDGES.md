@@ -13,5 +13,5 @@ Run `make demo-kill` to watch a worker die mid-run and resume from the step jour
 
 ## What this demo does not include
 - **Accuracy results.** The FDA label-change reference set needs human review first, so sensitivity, precision and lead time are unmeasured. "Reveal the future" therefore shows no scored label changes.
-- **Full dossiers and agent traces.** They live in the run database, which is not in this repo. The Dossiers and Agent Trace pages fill in after a run with an API key.
+- **Case files for the pilot.** Those stay in the pilot database. The **Dossiers** page instead has 10 case files from one separate real run on 2026-12-31, with the agent debate, trace and downloadable evidence.
 - **Curated test-set cases.** None have been selected, because the sealed test evaluation has not been run.

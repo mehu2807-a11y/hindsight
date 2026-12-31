@@ -442,7 +442,8 @@ export default function DossierDetail() {
             <span>Time-Lock Receipt</span>
           </h2>
           <p>Gateway calls: <strong>{String(tlr.gateway_calls ?? 0)}</strong></p>
-          <p>Future-dated items dropped: <strong>{String(tlr.dropped_future ?? 0)}</strong></p>
+          <p>Items dropped (future-dated or filtered): <strong>{String(tlr.dropped_future ?? 0)}</strong></p>
+          {Array.isArray(tlr.reasons) && tlr.reasons.length > 0 && <p>Reasons: {tlr.reasons.map(String).join("; ")}</p>}
         </div>
       </div>
     </div>

@@ -34,6 +34,8 @@ backend/data/
 *.db-wal
 *.duckdb*
 *.sqlite*
+# One real, reviewed run shipped so the no-key demo has case files
+!data/demo/*.db
 
 # Raw/cached pharmacovigilance data (anywhere in repo tree)
 **/faers_raw/

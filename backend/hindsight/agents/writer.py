@@ -108,7 +108,7 @@ class DossierWriterAgent(Agent[DossierOutput]):
             "",
             "## Verifier & Time-Lock Receipt",
             f"- Verifier rejections: {ver.get('rejection_count', 0)}",
-            f"- Future-dated items dropped by gateway: {tlr.get('dropped_future', 0)}",
+            f"- Items dropped by gateway (future or filtered): {tlr.get('dropped_future', 0)}",
         ]
         return "\n".join(lines)
 

@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import csv
+import dataclasses
 import json
 import pathlib
+from typing import Any
 
 from fastapi.testclient import TestClient
 
 from hindsight.api import app as api_app
+from hindsight.api import deps
 from hindsight.api.pilot import load_pilot, pilot_signals_for_drug
+from hindsight.settings import settings
 
 RESULTS = pathlib.Path(__file__).resolve().parents[3] / "results"
 
@@ -47,3 +51,24 @@ def test_timeline_labels_pilot_signals() -> None:
     if body["signals_source"] == "pilot_v2":  # journal may be populated on a dev machine
         for point in body["flags"]:
             assert (point["top_ic025"] is None) == (not point["signals"])
+
+
+def test_demo_snapshot_serves_real_run_without_touching_tracked_files(monkeypatch: Any) -> None:
+    src = RESULTS.parent / "data" / "demo"
+    before = {p.name: p.read_bytes() for p in src.glob("*.db")}
+    monkeypatch.setattr(deps, "_JOURNAL", None)
+    monkeypatch.setattr(deps, "_GATEWAY", None)
+    monkeypatch.setattr(deps, "_DEMO_DIR", None)
+    empty = dataclasses.replace(settings, database_url="sqlite:///:memory:", replay_mode=True)
+    monkeypatch.setattr(deps, "settings", empty)
+    client = TestClient(api_app.app)
+    body = client.get("/dossiers").json()
+    assert body["demo_snapshot"] is True
+    assert body["pagination"]["total"] == 10
+    dossier = body["dossiers"][0]
+    assert client.get(f"/runs/{dossier['run_id']}/trace").json()["steps"]
+    assert client.get(f"/evidence/{dossier['evidence_ids'][0]}").status_code == 200
+    assert client.get(f"/dossiers/{dossier['dossier_id']}/bundle").status_code == 200
+    timeline = client.get("/drugs/PANOBINOSTAT LACTATE/timeline").json()
+    assert timeline["signals_source"] == "pilot_v2"  # demo run is never mixed into the pilot
+    assert {p.name: p.read_bytes() for p in src.glob("*.db")} == before
