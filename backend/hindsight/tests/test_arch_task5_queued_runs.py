@@ -34,6 +34,16 @@ def _setup_api(tmp_path: pathlib.Path, monkeypatch: Any, **settings_overrides: A
     return journal
 
 
+def _final_yaml_models() -> dict[str, Any]:
+    """Settings overrides matching configs/final.yaml, independent of any local .env."""
+    models = load_final_config(ROOT / "configs" / "final.yaml").data["stage_b"]["models"]
+    roles = "triage label literature skeptic mechanism advocate judge writer".split()
+    return {
+        **{f"model_provider_{r}": "google" for r in roles},
+        **{f"model_id_{r}": models[r] for r in roles},
+    }
+
+
 def test_post_runs_returns_202_queues_with_final_yaml_and_is_idempotent(
     tmp_path: pathlib.Path, monkeypatch: Any
 ) -> None:
@@ -70,7 +80,7 @@ def test_post_runs_returns_202_queues_with_final_yaml_and_is_idempotent(
 def test_post_runs_refuses_missing_key_and_model_mismatch(
     tmp_path: pathlib.Path, monkeypatch: Any
 ) -> None:
-    _setup_api(tmp_path, monkeypatch, google_api_key="", model_id_judge="gemini-3.1-flash-lite")
+    _setup_api(tmp_path, monkeypatch, google_api_key="", **_final_yaml_models())
     client = TestClient(api_app.app)
     r_no_key = client.post(
         "/runs",
@@ -84,7 +94,7 @@ def test_post_runs_refuses_missing_key_and_model_mismatch(
         tmp_path,
         monkeypatch,
         google_api_key="dummy-key",
-        model_id_judge="wrong-model-id",
+        **{**_final_yaml_models(), "model_id_judge": "wrong-model-id"},
     )
     r_mm = client.post(
         "/runs",

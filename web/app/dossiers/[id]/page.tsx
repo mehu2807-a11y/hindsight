@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useState } from "react"
+import React, { useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
@@ -34,19 +34,14 @@ export default function DossierDetail() {
   })
   const [revToken, setRevToken] = useState("")
   const [agreeOrOverride, setAgreeOrOverride] = useState<"agree" | "override">("agree")
-  const [finalDec, setFinalDec] = useState("MONITOR")
+  const [overrideDec, setOverrideDec] = useState("MONITOR")
   const [rationale, setRationale] = useState("")
   const [decMsg, setDecMsg] = useState("")
 
-  useEffect(() => {
-    const aiDec = String(dossier?.decision || "").toUpperCase()
-    if (
-      agreeOrOverride === "agree" &&
-      (aiDec === "INVESTIGATE" || aiDec === "MONITOR" || aiDec === "DISMISS" || aiDec === "NEEDS_HUMAN")
-    ) {
-      setFinalDec(aiDec)
-    }
-  }, [dossier?.decision, agreeOrOverride])
+  const aiDecision = String(dossier?.decision || "").toUpperCase()
+  const agreesWithAi =
+    agreeOrOverride === "agree" && ["INVESTIGATE", "MONITOR", "DISMISS", "NEEDS_HUMAN"].includes(aiDecision)
+  const finalDec = agreesWithAi ? aiDecision : overrideDec
 
   async function submitDecision(e: React.FormEvent) {
     e.preventDefault()
@@ -349,7 +344,7 @@ export default function DossierDetail() {
             <span className="font-semibold">Final decision</span>
             <select
               value={finalDec}
-              onChange={(e) => setFinalDec(e.target.value)}
+              onChange={(e) => setOverrideDec(e.target.value)}
               className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white"
             >
               <option value="INVESTIGATE">INVESTIGATE</option>

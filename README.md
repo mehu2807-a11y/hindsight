@@ -1,7 +1,7 @@
 # Hindsight
 
-[![CI](https://img.shields.io/badge/CI-workflow%20configured%20(unpushed)-lightgrey)](.github/workflows/ci.yml)
-[![Nightly Fresh Clone](https://img.shields.io/badge/fresh--clone-workflow%20configured%20(unpushed)-lightgrey)](.github/workflows/nightly-fresh-clone.yml)
+[![CI](https://github.com/mehu2807-a11y/hindsight/actions/workflows/ci.yml/badge.svg)](https://github.com/mehu2807-a11y/hindsight/actions/workflows/ci.yml)
+[![Nightly Fresh Clone](https://github.com/mehu2807-a11y/hindsight/actions/workflows/nightly-fresh-clone.yml/badge.svg)](https://github.com/mehu2807-a11y/hindsight/actions/workflows/nightly-fresh-clone.yml)
 
 Would our AI agents have caught this drug's side effect before the FDA did?
 
@@ -17,18 +17,29 @@ Three guarantees:
 - **`web/` (primary workbench):** Next.js 16.5.3 + React 19.3.1 + Recharts 3.11.3 (`http://127.0.0.1:3000/`).
 - **`site/` (zero-build customer portal):** Standalone HTML/CSS/JS showcase & interactive workflow UI served directly by FastAPI at `http://127.0.0.1:8000/portal/`.
 
-## Live URL
+## What has and has not been measured
 
-Set `LIVE_URL` in `.env` after cloud deployment (currently local only: `http://127.0.0.1:8000/portal/` and `http://127.0.0.1:3000/`).
+| Setup | Investigate | Monitor | Dismiss | Already labeled | Cost |
+|---|---|---|---|---|---|
+| `B1` statistics only | 43 | 0 | 0 | 0 | $0.00 |
+| `B3` multi-agent team | 20 | 19 | 1 | 4 | $0.109 |
+| `B3F` agents + binding tests | 16 | 17 | 7 | 4 | $0.081 |
+| `B3F_RAND` agents + random tests (control) | 16 | 24 | 0 | 4 | $0.059 |
+
+This is a **development pilot** (3 drugs, 2 past dates, real FDA reports, `gemini-3.1-flash-lite`), read from `results/pilot_v2`. It shows how the setups behave, **not how accurate they are**. Sensitivity, precision and lead time are unmeasured because the FDA label-change reference set still needs human review. See [EVIDENCE.md](EVIDENCE.md).
+
+## Deploy
+
+One container serves the website and API with no API keys. On Render: **New > Blueprint**, then select this repo (`render.yaml`). Anywhere else: `docker build -t hindsight-demo . && docker run -p 3000:3000 hindsight-demo`.
 
 ## 2-minute quickstart (no keys, replay mode)
 
 ```bash
-make demo            # start Docker Compose with cached responses
+make demo            # build and start Docker Compose (creates a random local DB password in .env)
 open http://localhost/
 ```
 
-Pick a cohort drug, drag the date slider in the Time Machine, and see what Hindsight flagged. See `JUDGES.md` for 1-, 5-, and 15-minute paths.
+The Time Machine opens on a drug with real pilot decisions; **Pilot Results** compares all four setups. See `JUDGES.md` for 1-, 5-, and 15-minute paths.
 
 ## Full setup
 

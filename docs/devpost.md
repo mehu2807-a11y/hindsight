@@ -1,9 +1,29 @@
 # Devpost submission draft
 
+## Text to paste
+
+**Tagline:** Would AI agents have caught a drug's side effect before the FDA did?
+
+**Inspiration:** Drug side effects often surface in public reports before the label changes. Testing AI on past cases is hard, because it may see future data or remember the answer.
+
+**What it does:** Hindsight goes back to a past date and gives a team of AI agents only the FDA reports, labels and papers available then. The agents argue over each possible side effect, and decide whether to investigate, monitor or dismiss it. Before testing an idea, they must state what result would prove them wrong, and the code holds them to it.
+
+**How we built it:** Python and FastAPI, DuckDB, PostgreSQL, Next.js and Gemini (`gemini-3.1-flash-lite`). A gateway blocks anything dated after the replay date. Statistics come from code, not the model. A verifier checks every quote and number. A step journal lets a crashed run resume without repeating finished work.
+
+**What we found so far:** In a development pilot with 3 drugs and 2 past dates, statistics alone marked 43 of 43 signals for investigation. The agents with binding tests marked 16 of 44, monitored 17, dismissed 7 and found 4 already on the label. This describes behaviour, not accuracy.
+
+**Challenges:** Keeping future data out, and stopping agents from ignoring tests they had failed.
+
+**What's next:** Human review of the 547 candidate FDA label changes, then one sealed test run to measure accuracy.
+
+**Limits:** Accuracy has not been measured. We test for memorisation but cannot rule it out. Research tool, not medical advice.
+
+## Detailed notes
+
 - **Project**: Hindsight — Time-Locked, Evidence-Locked Pharmacovigilance Replay
-- **Live URL**: (set `LIVE_URL` before submission; local development only so far)
-- **Repo**: `hindsight`
-- **Video**: ~3 minutes, following the evaluation & Time Machine walkthrough (pending recording)
+- **Live URL**: PENDING (deploy with `render.yaml`)
+- **Repo**: https://github.com/mehu2807-a11y/hindsight
+- **Video**: PENDING (script: `docs/video_script.md`)
 - **What it does**: Replays pharmacovigilance history quarter-by-quarter at historical `as_of` dates (`T`) over FDA FAERS, DailyMed HL7 SPL versions, and PubMed `edat`-locked abstracts, scoring multi-agent investigations strictly against future FDA Safety-related Labeling Changes (`SrLC`).
 - **Key guarantees**:
   - **Time-Lock Gateway**: SQLite-backed evidence store (`evidence_id = SHA-256(content)`) dropping and auditing any item dated after `as_of` (`source_date > T` or missing `source_date`), with capability separation isolating ground-truth `SrLC`/`reference_set` to `eval` only.

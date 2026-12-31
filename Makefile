@@ -1,7 +1,10 @@
 .PHONY: demo demo-kill data eval reproduce-eval lint typecheck test ci ui verify-bundle claims-check benchmark chaos
 
+# Generates a random local database password on first use; never commits one.
 demo:
-	docker compose up -d
+	@test -n "$$POSTGRES_PASSWORD" || grep -qs '^POSTGRES_PASSWORD=.' .env || \
+		echo "POSTGRES_PASSWORD=$$(openssl rand -hex 16)" >> .env
+	docker compose up -d --build
 
 demo-kill:
 	@echo "Starting a run, killing a worker mid-run, and verifying resume."

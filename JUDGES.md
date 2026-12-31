@@ -1,19 +1,17 @@
 # For judges: 1-, 5-, and 15-minute paths
 
-Run locally right now (public cloud `LIVE_URL` is **pending deployment**). No API key is needed in replay mode (`REPLAY_MODE=true`).
-
-- **Next.js 16.5.3 Workbench:** `http://127.0.0.1:3000/`
-- **Customer Portal (HTML/CSS/JS, served by FastAPI):** `http://127.0.0.1:8000/portal/`
+No API key is needed. Run `make demo` and open `http://localhost/`.
 
 ## 1 minute
-Open the Time Machine, pick a dev-split drug, and drag the date slider over quarter ends. Watch decision chips, the IC025 sparkline, and evidence counts update.
+Open the **Time Machine**. It starts on panobinostat at 2016-03-31, with the decisions the agents actually made using only data available at that date. Move the slider one quarter to see them change.
 
 ## 5 minutes
-Open one of the 5 real dev-only dossiers persisted from the latest FAERS quarter (`2026-09-30`). Read the Skeptic's objections and the Advocate's rebuttals side by side, expand its Agent Trace and Time-Lock Audit Log, and download its verifiable zip bundle (`make verify-bundle` runs offline).
+Open **Pilot Results** and compare every signal across four setups: statistics only (`B1`), the multi-agent team (`B3`), the team with binding tests (`B3F`), and a random-test control (`B3F_RAND`). Tick "Chosen tests vs random tests differ" to see where the agents' own choice of test changed the outcome.
 
 ## 15 minutes
-Inspect the repository, run `make demo-kill` (watch a worker die mid-run and resume from the step journal without repeating completed LLM calls), and read [ARCHITECTURE.md](ARCHITECTURE.md), [PROTOCOL.md](PROTOCOL.md), [PROTOCOL_AMENDMENT.md](PROTOCOL_AMENDMENT.md), and [AUDIT_REPORT.md](AUDIT_REPORT.md).
+Run `make demo-kill` to watch a worker die mid-run and resume from the step journal without repeating completed model calls. Then read [ARCHITECTURE.md](ARCHITECTURE.md), [PROTOCOL.md](PROTOCOL.md) and [AUDIT_REPORT.md](AUDIT_REPORT.md).
 
-## Curated case files (status)
-
-**Not yet selected.** Ten curated test-split cases (early catches, honest misses, Skeptic dismissals, already-labeled catches, Verifier rejections, and time-lock drops) will be selected **after** human SrLC review builds `data/reference_set.parquet`, `PROTOCOL_FROZEN_COMMIT` is frozen, and the sealed test evaluation runs once. Zero placeholder or fabricated cases are included.
+## What this demo does not include
+- **Accuracy results.** The FDA label-change reference set needs human review first, so sensitivity, precision and lead time are unmeasured. "Reveal the future" therefore shows no scored label changes.
+- **Full dossiers and agent traces.** They live in the run database, which is not in this repo. The Dossiers and Agent Trace pages fill in after a run with an API key.
+- **Curated test-set cases.** None have been selected, because the sealed test evaluation has not been run.

@@ -19,7 +19,7 @@ export interface DrugItem {
 }
 
 export interface TimelineSignal {
-  dossier_id: string
+  dossier_id: string | null
   event: string
   decision: string
   confidence: string
@@ -31,7 +31,7 @@ export interface TimelineSignal {
 export interface TimelinePoint {
   as_of: string
   signals: TimelineSignal[]
-  top_ic025: number
+  top_ic025: number | null
   evidence_count: number
 }
 
@@ -42,6 +42,7 @@ export interface TimelineResponse {
   flags: TimelinePoint[]
   label_change_dates: Array<{ label_date: string; section: string; pt_set: string[] }>
   reveal: boolean
+  signals_source?: "journal" | "pilot_v2" | "none"
 }
 
 export interface DossierItem {
@@ -131,6 +132,43 @@ export interface EvalResponse {
   arms: Record<string, ArmMetrics>
   scalability?: { runs: Array<Record<string, unknown>> } | null
   curated_cases?: Array<{ category: string; title: string; dossier_id: string; summary: string }>
+}
+
+export interface PilotArm {
+  arm: string
+  label: string
+  signals: number
+  decisions: Record<string, number>
+  n_replays: number
+  n_dossiers: number
+  total_cost_usd: number
+  cost_per_dossier_usd: number
+  latency_p50_s: number
+  latency_p95_s: number
+  tests_per_dossier: number
+  verifier_rejections: number
+}
+
+export interface PilotItem {
+  drug: string
+  event: string
+  as_of: string
+  ic025: number | null
+  prr: number | null
+  a: number | null
+  decisions: Record<string, string>
+  confidence: Record<string, string>
+}
+
+export interface PilotResponse {
+  available: boolean
+  note: string
+  split: string | null
+  generated_at: string | null
+  served_models: string[]
+  source: string
+  arms: PilotArm[]
+  items: PilotItem[]
 }
 
 export interface RunFunnel {

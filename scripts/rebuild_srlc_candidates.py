@@ -932,7 +932,8 @@ def rebuild_candidates_v3(
     window_by_split: dict[str, dict[str, int]] = {}
     for sp in sorted(set(by_split) | set(initial_by_split)):
         sp_rows = [r for r in final_rows if r["split"] == sp]
-        prior_by_split[sp] = dict(sorted(Counter(r["already_on_prior_label"] for r in sp_rows).items()))
+        prior_counts = Counter(r["already_on_prior_label"] for r in sp_rows)
+        prior_by_split[sp] = dict(sorted(prior_counts.items()))
         window_by_split[sp] = dict(sorted(Counter(r["window"] for r in sp_rows).items()))
 
     return {

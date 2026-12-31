@@ -9,12 +9,14 @@ import { apiFetch } from "../lib/api"
 const NAV_LINKS = [
   { href: "/", label: "Overview" },
   { href: "/time-machine", label: "Time Machine" },
+  { href: "/pilot", label: "Pilot Results" },
   { href: "/dossiers", label: "Dossiers" },
   { href: "/agent-trace", label: "Agent Trace" },
   { href: "/evaluation", label: "Evaluation" },
   { href: "/ledger", label: "Ledger" },
   { href: "/architecture", label: "Architecture" },
-  { href: "/review", label: "SrLC Review" },
+  // Internal reviewer tool: hidden on public deployments unless explicitly enabled.
+  ...(process.env.NEXT_PUBLIC_ENABLE_REVIEW === "true" ? [{ href: "/review", label: "SrLC Review" }] : []),
 ]
 
 function RuntimeModeBadge() {
@@ -94,7 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">{children}</main>
         <footer className="border-t border-slate-200 bg-white py-4 px-4 text-xs text-slate-600 text-center">
-          Hindsight Pharmacovigilance Replay System · Time-locked · Evidence-locked · Leak-tested · Not medical advice.
+          Hindsight Pharmacovigilance Replay System · Time-locked · Evidence-locked · Memorization-checked · Not medical advice.
         </footer>
       </div>
     </QueryClientProvider>

@@ -11,8 +11,22 @@ import { GlossaryTip } from "../../components/GlossaryTip"
 const CHIP_STYLE: Record<string, string> = {
   INVESTIGATE: "bg-red-100 text-red-900 border-red-300",
   MONITOR: "bg-amber-100 text-amber-900 border-amber-300",
+  ALREADY_LABELED: "bg-blue-100 text-blue-900 border-blue-300",
   DISMISS: "bg-slate-100 text-slate-800 border-slate-300",
 }
+
+function SignalRow({ dossierId, children }: { dossierId: string | null; children: React.ReactNode }) {
+  const base = "flex items-center justify-between border border-slate-200 rounded-lg p-3 bg-slate-50"
+  if (!dossierId) return <div className={base}>{children}</div>
+  return (
+    <Link href={`/dossiers/${encodeURIComponent(dossierId)}`} className={`${base} hover:border-blue-400`}>
+      {children}
+    </Link>
+  )
+}
+
+// Real pilot decisions ship with the repo for this drug, so a fresh clone opens on content.
+const DEFAULT_DRUG = "PANOBINOSTAT LACTATE"
 
 export default function TimeMachine() {
   const { data: drugsResp, isLoading: loadingDrugs } = useQuery<{ drugs: DrugItem[] }>({
@@ -23,9 +37,9 @@ export default function TimeMachine() {
   const drugs = useMemo(() => drugsResp?.drugs ?? [], [drugsResp])
   const [selectedDrug, setSelectedDrug] = useState<string>("")
   const [revealFuture, setRevealFuture] = useState<boolean>(false)
-  const [sliderIdx, setSliderIdx] = useState<number>(0)
+  const [sliderIdx, setSliderIdx] = useState<number | null>(null)
 
-  const activeDrug = selectedDrug || drugs[0]?.ingredient || ""
+  const activeDrug = selectedDrug || drugs.find((d) => d.ingredient === DEFAULT_DRUG)?.ingredient || drugs[0]?.ingredient || ""
 
   const {
     data: timeline,
@@ -39,7 +53,8 @@ export default function TimeMachine() {
   })
 
   const points = timeline?.flags ?? []
-  const clampedIdx = Math.min(sliderIdx, Math.max(0, points.length - 1))
+  const firstWithSignals = Math.max(0, points.findIndex((p) => p.signals.length > 0))
+  const clampedIdx = Math.min(sliderIdx ?? firstWithSignals, Math.max(0, points.length - 1))
   const currentPoint = points[clampedIdx]
 
   return (
@@ -84,7 +99,7 @@ export default function TimeMachine() {
               value={activeDrug}
               onChange={(e) => {
                 setSelectedDrug(e.target.value)
-                setSliderIdx(0)
+                setSliderIdx(null)
               }}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white text-slate-900"
             >
@@ -163,16 +178,21 @@ export default function TimeMachine() {
 
             {!currentPoint || currentPoint.signals.length === 0 ? (
               <p className="text-sm text-slate-600 py-4">
-                No dossiers recorded at this quarter-end yet. Run replay or select another quarter.
+                No agent decisions recorded at this quarter-end. The committed pilot covers dinutuximab, panobinostat and
+                parathyroid hormone at 2016-03-31 and 2016-06-30.
               </p>
             ) : (
               <div className="space-y-2">
+                {timeline?.signals_source === "pilot_v2" && (
+                  <p className="text-xs text-slate-700">
+                    Real multi-agent decisions from the development pilot.{" "}
+                    <Link href="/pilot" className="font-semibold text-blue-700 hover:underline">
+                      Compare all setups
+                    </Link>
+                  </p>
+                )}
                 {currentPoint.signals.map((sig) => (
-                  <Link
-                    key={sig.dossier_id}
-                    href={`/dossiers/${encodeURIComponent(sig.dossier_id)}`}
-                    className="flex items-center justify-between border border-slate-200 hover:border-blue-400 rounded-lg p-3 bg-slate-50"
-                  >
+                  <SignalRow key={sig.dossier_id ?? sig.event} dossierId={sig.dossier_id}>
                     <div>
                       <span className="font-semibold text-sm text-slate-900 capitalize">{sig.event}</span>
                       <span className="block text-xs text-slate-600">
@@ -186,7 +206,7 @@ export default function TimeMachine() {
                     >
                       {sig.decision} ({sig.confidence})
                     </span>
-                  </Link>
+                  </SignalRow>
                 ))}
               </div>
             )}

@@ -1,0 +1,13 @@
+# Render Blueprint: New > Blueprint > select this repo. No secrets needed (replay mode).
+services:
+  - type: web
+    name: hindsight
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: REPLAY_MODE
+        value: "true"
+      - key: PORT
+        value: "3000"

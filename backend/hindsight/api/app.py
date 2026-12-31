@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from hindsight.api.deps import SlidingWindowRateLimiter, get_gateway, get_journal, resolve_path
+from hindsight.api.pilot import load_pilot, pilot_signals_for_drug
 from hindsight.data.cohort.definitions import load_split, replay_dates
 from hindsight.data.umls.loader import get_umls_index
 from hindsight.eval.bundle import export_evidence_bundle
@@ -339,6 +340,14 @@ def timeline(
         d for d in _strip_synthetic(all_dossiers) if str(d.get("drug", "")).upper() == drug_norm
     ]
 
+    # Fresh clones have no journal database; fall back to the committed pilot decisions.
+    pilot_by_date = (
+        {}
+        if drug_dossiers
+        else pilot_signals_for_drug(resolve_path(settings.results_dir), drug_norm)
+    )
+    signals_source = "journal" if drug_dossiers else ("pilot_v2" if pilot_by_date else "none")
+
     flags_by_date: list[dict[str, Any]] = []
     for qd in q_dates:
         matched = [d for d in drug_dossiers if d.get("as_of") == qd]
@@ -365,6 +374,15 @@ def timeline(
                 "evidence_count": ev_count,
             }
         )
+
+    for point in flags_by_date:
+        pilot_sigs = pilot_by_date.get(str(point["as_of"]), [])
+        if pilot_sigs:
+            point["signals"] = pilot_sigs
+            point["top_ic025"] = max(float(s["ic025"] or 0.0) for s in pilot_sigs)
+            point["evidence_count"] = sum(int(s["evidence_count"]) for s in pilot_sigs)
+        elif signals_source == "pilot_v2":
+            point["top_ic025"] = None  # not replayed at this date; do not plot as zero
 
     label_changes: list[dict[str, Any]] = []
     reveal_status = "disabled"
@@ -399,6 +417,7 @@ def timeline(
         "label_change_dates": label_changes,
         "reveal": reveal,
         "reveal_status": reveal_status,
+        "signals_source": signals_source,
     }
 
 
@@ -798,6 +817,13 @@ def get_eval(protocol_id: str, request: Request) -> dict[str, Any]:
         if isinstance(manifest.get("curated_cases"), list)
         else [],
     }
+
+
+@app.get("/pilot")
+def get_pilot(request: Request) -> dict[str, Any]:
+    """Real development-pilot decisions committed under results/pilot_v2."""
+    _enforce_rate_limit(request, _public_limiter)
+    return load_pilot(resolve_path(settings.results_dir))
 
 
 @app.get("/ledger")

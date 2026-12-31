@@ -48,7 +48,11 @@ export default function Dossiers() {
         </p>
       ) : dossiers.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-6 text-sm text-slate-700">
-          No dossiers persisted yet. Run a time-locked replay or <code>make eval</code> to inspect verified case files.
+          Full dossiers live in the run database, which is not part of the public repo.{" "}
+          <Link href="/pilot" className="font-semibold text-blue-700 hover:underline">
+            See the real pilot decisions
+          </Link>{" "}
+          or run <code>make eval</code> with an API key to generate dossiers.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

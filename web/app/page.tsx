@@ -6,16 +6,8 @@ import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, Clock, FileCheck2, Lock, Microscope, ShieldAlert } from "lucide-react"
 import { apiFetch, EvalResponse } from "../lib/api"
 import { HindsightDiagram } from "../components/HindsightDiagram"
+import { PilotExamples, PilotSummary } from "../components/PilotResults"
 import { GlossaryTip } from "../components/GlossaryTip"
-
-const CURATED_SLOTS = [
-  { category: "Early catches (3)", desc: "Signals flagged before the FDA label change date under time lock." },
-  { category: "Honest misses (2)", desc: "Real FDA label changes Hindsight missed, and why." },
-  { category: "Skeptic dismissals (2)", desc: "Signals correctly dismissed due to stimulated reporting or confounding." },
-  { category: "Already labeled (1)", desc: "Event caught by the deterministic Label agent from DailyMed as of T." },
-  { category: "Verifier bad-quote catch (1)", desc: "Claim rejected mechanically because quote did not match evidence." },
-  { category: "Time-lock future paper drop (1)", desc: "PubMed record with edat > T blocked and logged in the audit trail." },
-]
 
 export default function Landing() {
   const { data: evalData, isLoading, error } = useQuery<EvalResponse>({
@@ -41,7 +33,7 @@ export default function Landing() {
           <p className="text-base text-slate-700 leading-relaxed">
             Hindsight replays <GlossaryTip term="FAERS" /> history at any past quarter-end under a strict{" "}
             <GlossaryTip term="time lock" />, investigates candidate <GlossaryTip term="signal" label="signals" /> with a
-            multi-agent safety team, verifies every claim with deterministic code, and scores itself against real FDA{" "}
+            multi-agent safety team, verifies every claim with deterministic code, and is built to be scored against real FDA{" "}
             <GlossaryTip term="label change" label="label changes" />.
           </p>
           <div className="flex flex-wrap gap-3 pt-1">
@@ -64,9 +56,9 @@ export default function Landing() {
         {/* Arms Comparison Table above the fold (Lesson 1) */}
         <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold text-slate-900">Evaluation Arms Comparison (Protocol K = 10)</h2>
-            <Link href="/evaluation" className="text-xs font-semibold text-blue-700 hover:underline">
-              Full metrics &amp; CIs →
+            <h2 className="text-sm font-bold text-slate-900">{arms.length > 0 ? "Evaluation Arms Comparison (Protocol K = 10)" : "Development Pilot (not an accuracy result)"}</h2>
+            <Link href={arms.length > 0 ? "/evaluation" : "/pilot"} className="text-xs font-semibold text-blue-700 hover:underline">
+              {arms.length > 0 ? "Full metrics & CIs →" : "All pilot decisions →"}
             </Link>
           </div>
           {isLoading ? (
@@ -76,15 +68,7 @@ export default function Landing() {
               Backend evaluation manifest unavailable yet. Start the API or run <code>make eval</code>.
             </p>
           ) : arms.length === 0 ? (
-            <div className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2">
-              <p className="font-semibold text-slate-900">No evaluation results published yet.</p>
-              <p className="text-xs text-slate-600">
-                Arms <code>B0 (PRR)</code>, <code>B1 (IC025)</code>, <code>B2 (single LLM)</code>,{" "}
-                <code>B3 (full Hindsight)</code>, <code>A1/A2 (ablations)</code>, <code>P (placebo)</code>, and{" "}
-                <code>M (masked names)</code> appear here automatically once <code>make eval</code> writes{" "}
-                <code>results/manifest.json</code>. Zero fabricated numbers are ever displayed.
-              </p>
-            </div>
+            <PilotSummary />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
@@ -140,11 +124,11 @@ export default function Landing() {
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
           <div className="flex items-center gap-2 font-bold text-slate-900 mb-2">
             <Microscope className="w-4 h-4 text-indigo-700" aria-hidden="true" />
-            <span>3. Leak-tested</span>
+            <span>3. Memorization-checked</span>
           </div>
           <p className="text-sm text-slate-700">
-            Evaluated with a zero-context <GlossaryTip term="leak probe" />, masked drug names (<code>Drug-&lt;id&gt;</code>
-            ), shuffled-evidence placebo, and a post-cutoff cohort.
+            Built-in memorization checks: a zero-context <GlossaryTip term="leak probe" />, masked drug names (<code>Drug-&lt;id&gt;</code>
+            ), shuffled-evidence placebo, and a post-cutoff split. They reduce the risk but cannot rule it out.
           </p>
         </div>
       </section>
@@ -169,11 +153,11 @@ export default function Landing() {
               Pick a cohort drug, drag the quarter-end slider, inspect decision chips and stats sparklines, then toggle Reveal the Future.
             </p>
           </Link>
-          <Link href="/dossiers" className="block border border-slate-200 hover:border-blue-400 rounded-lg p-4 bg-slate-50">
+          <Link href="/pilot" className="block border border-slate-200 hover:border-blue-400 rounded-lg p-4 bg-slate-50">
             <span className="text-xs font-bold text-blue-700 uppercase">5 Minutes</span>
-            <p className="font-semibold text-slate-900 mt-1">Inspect a Dossier &amp; Bundle</p>
+            <p className="font-semibold text-slate-900 mt-1">Compare the Pilot Decisions</p>
             <p className="text-xs text-slate-700 mt-1">
-              Read Skeptic vs Advocate rebuttals, inspect the Agent Trace and Time-Lock Receipt, and download a verifiable zip bundle.
+              Compare every signal across four setups: statistics only, agents, agents with binding tests, and a random-test control.
             </p>
           </Link>
           <Link href="/architecture" className="block border border-slate-200 hover:border-blue-400 rounded-lg p-4 bg-slate-50">
@@ -191,9 +175,11 @@ export default function Landing() {
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-700" aria-hidden="true" />
-            <span>Ten Curated Real Case Files</span>
+            <span>{curated.length > 0 ? "Curated Real Case Files" : "Where the Agents Disagreed With the Statistics"}</span>
           </h2>
-          <span className="text-xs text-slate-600">Selected from verified test-set outputs only</span>
+          <span className="text-xs text-slate-600">
+            {curated.length > 0 ? "Selected from verified test-set outputs only" : "Real pilot decisions, selected by rule"}
+          </span>
         </div>
         {curated.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -210,15 +196,7 @@ export default function Landing() {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {CURATED_SLOTS.map((s) => (
-              <div key={s.category} className="border border-dashed border-slate-300 rounded-lg p-3 bg-slate-50 text-xs">
-                <span className="font-bold text-slate-900 block">{s.category}</span>
-                <span className="text-slate-600 block mt-1">{s.desc}</span>
-                <span className="inline-block mt-2 text-[11px] text-slate-500">Pending full test-set replay</span>
-              </div>
-            ))}
-          </div>
+          <PilotExamples />
         )}
       </section>
     </div>

@@ -73,6 +73,7 @@ max-statements = 60
 "../scripts/make_data.py" = ["C901", "PLR0915"]
 "../scripts/make_eval.py" = ["C901", "PLR0915"]
 "../scripts/make_ledger.py" = ["PLR0915"]
+"../scripts/rebuild_srlc_candidates.py" = ["C901", "PLR0915"]
 "../scripts/tune_dev.py" = ["PLR0915"]
 
 [tool.mypy]
