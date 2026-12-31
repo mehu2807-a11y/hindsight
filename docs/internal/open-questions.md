@@ -1,7 +1,7 @@
 # Questions for the humans
 
 - Which 4 students are on the team; Devpost team created?
-- Which models and API keys; spending caps (`MODELS.md` and `configs/final.yaml` use Google `gemini-3.1-flash-lite-preview` for fast roles + `gemini-2.5-flash` for `skeptic`/`judge`, cutoff `2025-01-31`; also supports `anthropic` and `openai` via env overrides)?
+- Which models and API keys; spending caps (`docs/models.md` and `configs/final.yaml` use Google `gemini-3.1-flash-lite-preview` for fast roles + `gemini-2.5-flash` for `skeptic`/`judge`, cutoff `2025-01-31`; also supports `anthropic` and `openai` via env overrides)?
 - Pre-freeze `PALBOCICLIB` handling: move `PALBOCICLIB` from `test` to `dev` in `results/split.json`, or report test metrics both with and without it?
 - Security: `ADMIN_TOKEN` in local `.env` has been rotated to a 43-char random secret; disable `/review` completely on any public deployment.
 - Stage B LLM tuning USD budget cap and `cost_target` per replay (see `docs/EVAL_OBJECTIVE.md`)?

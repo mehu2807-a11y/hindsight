@@ -4,7 +4,7 @@ Frozen at commit: see `results/manifest.json` and the "frozen at" line below.
 
 ## Cohort
 
-Novel drugs approved by the FDA in 2015–2016. The list is built from FDA's published novel drug approval lists and recorded in `DATA.md`. The baseline paper used 69 such drugs: https://arxiv.org/html/2504.12052v3.
+Novel drugs approved by the FDA in 2015–2016. The list is built from FDA's published novel drug approval lists and recorded in `docs/data.md`. The baseline paper used 69 such drugs: https://arxiv.org/html/2504.12052v3.
 
 Split by drug into dev (30%) and test (70%) with a fixed seed. Written to `results/split.json`.
 

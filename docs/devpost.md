@@ -22,6 +22,8 @@ A separate live run on 2026-12-31 produced 10 full case files for one drug, with
 
 **What's next:** Human review of the 547 candidate FDA label changes, then one sealed test run to measure accuracy.
 
+**Credits:** Public data from FDA FAERS, FDA label changes, DailyMed, PubMed and RxNorm. Built with open-source libraries, all listed with their licences in `docs/third-party.md`. We used AI coding assistants (Claude Code and Antigravity), as described in `docs/ai-usage.md`.
+
 **Limits:** Accuracy has not been measured. We test for memorisation but cannot rule it out. Research tool, not medical advice.
 
 ## Detailed notes
@@ -46,5 +48,5 @@ A separate live run on 2026-12-31 produced 10 full case files for one drug, with
   - Pre-freeze 3-drug × 2-date dev parallel pilot on PostgreSQL 15.20 (`results/pilot_v2`, `--parallel-replays 4 --max-rpm 14`, `0` HTTP 429s, all 4 arms `arm_valid=true`, `0.0` role failure rate): `B1` (`43` dossiers, `$0.00`, `p95=1.04s`), `B3` (`40` dossiers, `$0.109108`, `p95=952.32s`, `42` verifier rejections), `B3F` (`40` dossiers, `$0.080728`, `p95=440.17s`, `3.825` tests/dossier, `54` verifier rejections, `5/5` commitment overrides changing `5/40` verdicts), `B3F_RAND` (`40` dossiers, `$0.059385`, `p95=422.07s`, `4.0` tests/dossier, `58` verifier rejections). `B3F` vs `B3F_RAND` diverged on `13/44` (`29.55%`) shared items. Live 2-worker Postgres `SKIP LOCKED` kill-and-resume verified byte-for-byte Merkle equality (`e44350289315403ddbc8ee1290f046ea42e220990a75b54d322fc6c31f3f6dac`).
   - Full 16-date dev-only Stage A diagnostic sweep logged (`tuning/trials_multidate.csv`, `20` dev drugs × `16` quarters = `259` replays, `108` configurations, `lag_days=90`, `status=blocked_missing_reference_set`, `47` test drugs sealed).
   - Frozen `--split test` evaluation has **not** been run yet (blocked by `PROTOCOL_FROZEN_COMMIT` until humans approve `reference_set.parquet` and freeze `PROTOCOL.md`). Zero fabricated or placeholder evaluation metrics are claimed.
-- **Disclosures & Safety**: See `ARCHITECTURE.md`, `DATA.md`, `PROTOCOL.md`, `EVIDENCE.md`, `SAFETY.md`, `THIRD_PARTY.md`, and `AI_USAGE.md`. Research tool only; not medical advice.
+- **Disclosures & Safety**: See `ARCHITECTURE.md`, `docs/data.md`, `PROTOCOL.md`, `EVIDENCE.md`, `docs/safety.md`, `docs/third-party.md`, and `docs/ai-usage.md`. Research tool only; not medical advice.
 - **Submission checklist**: All `<=4` student team members listed on Devpost; sealed ledger hash (`ledger/predictions.sha256`) committed and quoted on Devpost after final run.

@@ -1,82 +1,137 @@
 # Hindsight
 
+**Test drug-safety AI on the past before you trust it with patients.**
+
 [![CI](https://github.com/mehu2807-a11y/hindsight/actions/workflows/ci.yml/badge.svg)](https://github.com/mehu2807-a11y/hindsight/actions/workflows/ci.yml)
 [![Nightly Fresh Clone](https://github.com/mehu2807-a11y/hindsight/actions/workflows/nightly-fresh-clone.yml/badge.svg)](https://github.com/mehu2807-a11y/hindsight/actions/workflows/nightly-fresh-clone.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**181 backend tests** run in CI, including the time-lock property test.
+[**Live demo**](https://hindsight-q9vv.onrender.com) · [Architecture](ARCHITECTURE.md) · [Evidence](EVIDENCE.md) · [Guide for judges](JUDGES.md)
 
-Would our AI agents have caught this drug's side effect before the FDA did?
+Hindsight takes a drug back to a past date and gives a team of AI agents only the FDA reports, labels and papers available then. The agents debate each possible side effect and decide whether to investigate, monitor or dismiss it. Every decision comes with a case file you can inspect and download.
 
-Hindsight replays pharmacovigilance history at any historical date under a strict **time lock**, investigates drug–event signals with a multi-agent team, and scores itself against FDA label changes that actually happened later.
+The demo needs no sign-in or API key. The first load can be slow if the free server was asleep.
 
-Three guarantees:
-- **Time-locked** — every tool call carries an `as_of` date; a gateway refuses any data dated after it, with an audit log.
-- **Evidence-locked** — numbers come only from deterministic code; every claim cites a SHA-256 evidence ID and verbatim quote, checked mechanically by a Verifier.
-- **Memorization-checked (not leak-free)** — names-only Judge probe (`NAMES_ONLY`), masked-name arm (`Drug-<id>`), and placebo arm (`P`). We tested for memorization and cannot rule it out; pre/post-cutoff splits are reported only as descriptive context, not proof of zero leakage ([arXiv:2608.02985](https://arxiv.org/html/2608.02985)).
+![Time Machine showing agent decisions for panobinostat on 31 March 2016](docs/images/time-machine.png)
 
-## Frontends
+## Why it exists
 
-- **`web/` (primary workbench):** Next.js 16.5.3 + React 19.3.1 + Recharts 3.11.3 (`http://127.0.0.1:3000/`).
-- **`site/` (zero-build customer portal):** Standalone HTML/CSS/JS showcase & interactive workflow UI served directly by FastAPI at `http://127.0.0.1:8000/portal/`.
+Drug side effects often surface in public reports before the label changes. AI agents could help safety teams find them sooner, but testing those agents on past cases is easy to get wrong:
 
-**Live demo:** https://hindsight-q9vv.onrender.com (no sign-in or API key; the first load can be slow if the free server was asleep)
-
-## What has and has not been measured
-
-| Setup | Investigate | Monitor | Dismiss | Already labeled | Cost |
-|---|---|---|---|---|---|
-| `B1` statistics only | 43 | 0 | 0 | 0 | $0.00 |
-| `B3` multi-agent team | 20 | 19 | 1 | 4 | $0.109 |
-| `B3F` agents + binding tests | 16 | 17 | 7 | 4 | $0.081 |
-| `B3F_RAND` agents + random tests (control) | 16 | 24 | 0 | 4 | $0.059 |
-
-This is a **development pilot** (3 drugs, 2 past dates, real FDA reports, `gemini-3.1-flash-lite`), read from `results/pilot_v2`. It shows how the setups behave, **not how accurate they are**. Sensitivity, precision and lead time are unmeasured because the FDA label-change reference set still needs human review. See [EVIDENCE.md](EVIDENCE.md).
-
-## Deploy
-
-One container serves the website and API with no API keys. On Render: **New > Blueprint**, then select this repo (`render.yaml`). Anywhere else: `docker build -t hindsight-demo . && docker run -p 3000:3000 hindsight-demo`.
-
-## 2-minute quickstart (no keys, replay mode)
-
-```bash
-make demo            # build and start Docker Compose (creates a random local DB password in .env)
-open http://localhost/
-```
-
-The Time Machine opens on a drug with real pilot decisions; **Pilot Results** compares all four setups. See `JUDGES.md` for 1-, 5-, and 15-minute paths.
-
-## Full setup
-
-```bash
-make data            # download FAERS quarters (2012Q4+), build DuckDB/Parquet as-of views
-make eval            # run the evaluation harness across arms (supports GOOGLE_API_KEY, ANTHROPIC_API_KEY, or OPENAI_API_KEY)
-make reproduce-eval  # regenerate tables and EVIDENCE.md from cached results
-make demo-kill       # start a durable run, SIGKILL a worker mid-step, verify resume
-make verify-bundle BUNDLE=path/to/evidence_bundle.zip
-```
-
-Installable Python library (`hindsight-pv`) for standalone gateway & disproportionality stats:
-
-```bash
-pip install ./backend
-```
-
-See `ARCHITECTURE.md` for the repo map, `PROTOCOL.md` for the evaluation design, `docs/EVAL_OBJECTIVE.md` for the tuning objective, `docs/prior_work.md` for prior work positioning, `DATA.md` for verified data formats, `AUDIT_REPORT.md` for the audit report, and `EVIDENCE.md` for metric limitations.
-
-## Prior Work (Summary)
-
-Hindsight makes its AI state what would prove it wrong before it looks, then holds it to that. We found no prior system that combines code-enforced binding predictions with a time-locked drug-safety replay; see [docs/prior_work.md](docs/prior_work.md) for full details.
-
-| Existing work | What it already does |
+| Problem | What Hindsight does |
 |---|---|
-| [Pace University SARD 2026 (A-17)](https://csis.pace.edu/~scha/SARD2026/Abstract/a17.pdf) | Time-locked agents on FAERS, old labels, and PubMed |
-| [Kansas State-led study (`arXiv:2612.41316`)](https://arxiv.org/html/2612.41316v1) | ~20.7M FAERS reports in Parquet/DuckDB with multi-agent tools |
-| [Pre-confirmation detection (`arXiv:2612.11576`)](https://arxiv.org/pdf/2612.11576) | Trained emerging-signal detector reporting 27–33× recall |
-| [POPPER (`arXiv:2502.09858`)](https://arxiv.org/html/2502.09858) | Agents designing falsification tests with error control |
-| [EvoSCM (`arXiv:2609.01526`)](https://arxiv.org/pdf/2609.01526) | Pre-experiment agent predictions |
-| [A/B test guard (`arXiv:2612.31884`)](https://arxiv.org/html/2612.31884v1) | Locked analysis plan comparing inform vs enforce |
+| Today's data contains the answer | A gateway refuses any record dated after the replay date and logs every request |
+| Models make up numbers and quotes | Statistics come from code, and a verifier checks agents' quotes and numbers against stored evidence |
+| Agents explain away bad results | Agents say what would prove them wrong before they test it, and code enforces the outcome |
+| Models may remember the answer | Name-only, masked-name and placebo setups test for memorisation, but cannot rule it out |
 
----
+## What you can do
 
-**Research tool. Signals are hypotheses, not causal findings. Not medical advice.**  
-See `SAFETY.md`.
+- **Time Machine:** move through past quarters and see how decisions change as reports arrive.
+- **Pilot Results:** compare four setups signal by signal, from statistics alone to the full agent team.
+- **Dossiers:** read the Skeptic, Advocate and Judge debate, then download the evidence.
+- **Agent Trace:** follow each step with its cost, timing, retries and checks.
+
+![Case file for a thrombocytopenia signal](docs/images/case-file.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+  D[FDA reports, labels, papers] --> G[Time-lock gateway]
+  G --> S[Statistics]
+  S --> A[Agents debate]
+  A --> T[Binding tests]
+  T --> J[Judge]
+  J --> V[Verifier]
+  V --> C[Case file]
+```
+
+Each step is saved to a journal, so a crashed run resumes without repeating finished work. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design.
+
+**Stack:** Python, FastAPI, DuckDB, PostgreSQL, Next.js, React and Gemini.
+
+## Results so far
+
+A development pilot covered 3 drugs at 2 past dates, using real FDA reports:
+
+| Setup | Investigate | Monitor | Dismiss | Already labeled | Model cost |
+|---|---|---|---|---|---|
+| Statistics only (`B1`) | 43 | 0 | 0 | 0 | $0.00 |
+| Agent team (`B3`) | 20 | 19 | 1 | 4 | $0.109 |
+| **Agents with binding tests (`B3F`)** | **16** | **17** | **7** | **4** | **$0.081** |
+| Agents with random tests, as a control (`B3F_RAND`) | 16 | 24 | 0 | 4 | $0.059 |
+
+The time lock blocked 50 of 50 attempts to read future data in our own attack suite, and the system handled 6 of 6 injected faults.
+
+**Accuracy has not been measured yet.** These results show how the setups behave, not whether their decisions were right. In a separate live run, only 5 of 10 decisions matched the pilot. [EVIDENCE.md](EVIDENCE.md) lists the source and limits of every number.
+
+## Run it locally
+
+You need Docker with Compose, and `make`. No API key is required.
+
+```bash
+git clone https://github.com/mehu2807-a11y/hindsight.git
+cd hindsight
+make demo
+```
+
+Then open `http://localhost/`.
+
+<details>
+<summary><strong>Run without Compose, or deploy it</strong></summary>
+
+One container serves both the website and the API:
+
+```bash
+docker build -t hindsight-demo .
+docker run -p 3000:3000 hindsight-demo
+```
+
+On Render, choose **New > Blueprint** and select this repository. The settings are in `render.yaml`.
+</details>
+
+<details>
+<summary><strong>Work with the full FDA dataset</strong></summary>
+
+| Command | What it does |
+|---|---|
+| `make data` | Downloads the FDA quarterly files and builds the database |
+| `make eval` | Runs the evaluation; needs a Google, Anthropic or OpenAI key |
+| `make reproduce-eval` | Rebuilds the results tables from cached results |
+| `make demo-kill` | Kills a worker mid-run and checks that the run resumes |
+| `make verify-bundle BUNDLE=path/to/evidence_bundle.zip` | Checks a downloaded evidence file |
+| `make ci` | Runs linting, type checks, tests and the published-number check |
+
+The gateway and statistics also install as a Python library: `pip install ./backend`.
+</details>
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `backend/` | API, agents, time-lock gateway, statistics, verifier and tests |
+| `web/` | Next.js website |
+| `site/` | Static portal served by the API |
+| `configs/` | Agent setups and evaluation settings |
+| `data/`, `results/`, `ledger/` | Demo data, recorded results and sealed predictions |
+| `scripts/` | Data, evaluation and verification commands |
+| `docs/` | Reference documents and reports |
+
+## Documentation
+
+- **Method:** [evaluation protocol](PROTOCOL.md), [amendments](PROTOCOL_AMENDMENT.md), [data sources](docs/data.md), [models](docs/models.md), [glossary](docs/glossary.md)
+- **Review:** [evidence](EVIDENCE.md), [audit report](docs/reports/audit-report.md), [related work](docs/prior_work.md)
+- **Policies:** [safety and intended use](docs/safety.md), [third-party credits](docs/third-party.md), [AI-assisted development](docs/ai-usage.md)
+
+## Roadmap
+
+1. Review the 547 candidate FDA label changes by hand.
+2. Freeze the protocol and run one sealed test to measure accuracy.
+3. Ask an outside drug-safety professional to review case files blind.
+
+## License
+
+[MIT](LICENSE)
+
+**Research tool. Signals are hypotheses, not causal findings. Not medical advice.**

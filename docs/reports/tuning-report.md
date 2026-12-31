@@ -1,8 +1,8 @@
 # TUNING_REPORT.md — Dev-Set Tuning Report (Hindsight)
 
 **Status:** Incomplete — **not tuning results** (Stage A rows are unlabeled plumbing diagnostics blocked on missing human-approved `data/reference_set.parquet`).  
-**Test-Set Isolation:** `assert_dev_only` enforced in `scripts/tune_dev.py` (`dev=20`, `test=47`). **Disclosed exception:** one pre-freeze live `PALBOCICLIB` (`test`) smoke/latency run (`2018-06-30`, temp dir) was executed and inspected; see [PROTOCOL_AMENDMENT.md](PROTOCOL_AMENDMENT.md).  
-**Configuration:** [configs/final.yaml](configs/final.yaml) (pre-tuning protocol default; `lag_days: 90`, `a_min: 3`, `candidate_rule: union`, `enable_filters: true`)
+**Test-Set Isolation:** `assert_dev_only` enforced in `scripts/tune_dev.py` (`dev=20`, `test=47`). **Disclosed exception:** one pre-freeze live `PALBOCICLIB` (`test`) smoke/latency run (`2018-06-30`, temp dir) was executed and inspected; see [PROTOCOL_AMENDMENT.md](../../PROTOCOL_AMENDMENT.md).  
+**Configuration:** [configs/final.yaml](../../configs/final.yaml) (pre-tuning protocol default; `lag_days: 90`, `a_min: 3`, `candidate_rule: union`, `enable_filters: true`)
 
 ## 1. Search Space
 
@@ -13,7 +13,7 @@ Implemented in `backend/hindsight/orchestrator/workflows.py` (`ReplayConfig`) an
 
 ## 2. Number of Trials Run
 
-- **Stage A diagnostic trials logged in [tuning/trials.csv](tuning/trials.csv):** **`108`** (all marked `status=blocked_missing_reference_set`, zero fabricated `J`/`Sens@K`/`TWD`/`Precision@K` values).
+- **Stage A diagnostic trials logged in [tuning/trials.csv](../../tuning/trials.csv):** **`108`** (all marked `status=blocked_missing_reference_set`, zero fabricated `J`/`Sens@K`/`TWD`/`Precision@K` values).
 - **Stage B LLM trials:** **`0`**.
 - **Stage C trials:** **`0`**.
 
