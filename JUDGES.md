@@ -1,6 +1,6 @@
 # For judges: 1-, 5-, and 15-minute paths
 
-No API key is needed. Run `make demo` and open `http://localhost/`.
+Open the live demo: https://hindsight-q9vv.onrender.com. No sign-in or API key is needed. To run it locally instead, use `make demo` and open `http://localhost/`.
 
 ## 1 minute
 Open the **Time Machine**. It starts on panobinostat at 2016-03-31, with the decisions the agents actually made using only data available at that date. Move the slider one quarter to see them change.

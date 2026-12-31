@@ -27,7 +27,7 @@ A separate live run on 2026-12-31 produced 10 full case files for one drug, with
 ## Detailed notes
 
 - **Project**: Hindsight — Time-Locked, Evidence-Locked Pharmacovigilance Replay
-- **Live URL**: PENDING (deploy with `render.yaml`)
+- **Live URL**: https://hindsight-q9vv.onrender.com
 - **Repo**: https://github.com/mehu2807-a11y/hindsight
 - **Video**: PENDING (script: `docs/video_script.md`)
 - **What it does**: Replays pharmacovigilance history quarter-by-quarter at historical `as_of` dates (`T`) over FDA FAERS, DailyMed HL7 SPL versions, and PubMed `edat`-locked abstracts, scoring multi-agent investigations strictly against future FDA Safety-related Labeling Changes (`SrLC`).

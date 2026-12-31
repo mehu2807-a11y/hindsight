@@ -19,6 +19,8 @@ Three guarantees:
 - **`web/` (primary workbench):** Next.js 16.5.3 + React 19.3.1 + Recharts 3.11.3 (`http://127.0.0.1:3000/`).
 - **`site/` (zero-build customer portal):** Standalone HTML/CSS/JS showcase & interactive workflow UI served directly by FastAPI at `http://127.0.0.1:8000/portal/`.
 
+**Live demo:** https://hindsight-q9vv.onrender.com (no sign-in or API key; the first load can be slow if the free server was asleep)
+
 ## What has and has not been measured
 
 | Setup | Investigate | Monitor | Dismiss | Already labeled | Cost |
