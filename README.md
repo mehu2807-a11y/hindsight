@@ -38,9 +38,8 @@ Drug side effects often surface in public reports before the label changes. AI a
 
 ```mermaid
 flowchart LR
-  D[FDA reports, labels, papers] --> G[Time-lock gateway]
-  G --> S[Statistics]
-  S --> A[Agents debate]
+  D[Past data] --> G[Time lock]
+  G --> A[Agents debate]
   A --> T[Binding tests]
   T --> J[Judge]
   J --> V[Verifier]

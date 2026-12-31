@@ -8,6 +8,20 @@ on:
 jobs:
   fresh-clone:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: hindsight
+          POSTGRES_USER: hindsight
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U hindsight -d hindsight"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python 3.12
@@ -27,6 +41,7 @@ jobs:
           uv run playwright install --with-deps chromium
           uv run pytest -q
           uv run python ../scripts/demo_kill.py
+          uv run python ../scripts/demo_kill.py --backend postgres-direct --database-url postgresql+psycopg://hindsight:ci-only@127.0.0.1:5432/hindsight
           uv run python ../scripts/claims_check.py
       - name: Fresh-clone frontend build & lint
         working-directory: ./web

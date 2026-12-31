@@ -428,7 +428,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--backend",
         choices=["sqlite", "postgres", "postgres-direct"],
-        default="postgres" if shutil.which("docker") else "sqlite",
+        default="sqlite",
+        help="sqlite needs no services; the postgres modes need a reachable database",
     )
     parser.add_argument("--database-url", default="")
     args = parser.parse_args(argv)
