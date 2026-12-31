@@ -70,4 +70,23 @@ jobs:
           (cd backend && uv run pip-audit)
           (cd web && npm audit --omit=dev --audit-level=high)
       - name: Build Docker images
-        run: docker compose build
+        run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
+          docker compose build
+      - name: Smoke-test the Compose demo (no API keys)
+        run: |
+          make demo
+          for i in $(seq 1 45); do curl -fsS http://localhost/api/health && break; sleep 2; done
+          curl -fsS http://localhost/api/pilot | grep -q '"available":true'
+          curl -fsS http://localhost/ | grep -q "Not medical advice"
+          docker compose down
+      - name: Smoke-test the single-container public demo
+        run: |
+          docker build -t hindsight-demo .
+          docker run -d --name demo -p 3100:3000 hindsight-demo
+          for i in $(seq 1 45); do curl -fsS http://localhost:3100/api/health && break; sleep 2; done
+          curl -fsS http://localhost:3100/api/pilot | grep -q '"available":true'
+          curl -fsS http://localhost:3100/pilot | grep -q "Not medical advice"
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --tail 60; docker logs demo --tail 60 || true
